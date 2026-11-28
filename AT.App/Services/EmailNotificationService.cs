@@ -1,44 +1,41 @@
-using System.Net;
-using System.Net.Mail;
+using System.Net.Sockets;
 using AT.App.Models;
 using AT.Core.Models;
 using AT.Infrastructure;
+using MailKit;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using MimeKit;
 
 namespace AT.App.Services;
 
 public interface IEmailNotificationService
 {
-
-    // Elküld egy egyszerű, szöveges riport-emailt egy hibás futtatásról a Beállításokban
-    // megadott SMTP-szerveren és címzett-listára. Nem dob kivételt hívási hiba esetén —
-    // a hívó (SchedulerService/TestExecutionService) egy bool-t kap vissza, hogy sikerült-e,
-    // és ez alapján dönt a toast-üzenetről. Ez azért fontos, mert egy felügyelet nélküli,
-    // éjszakai ütemezett futtatást nem szabad, hogy egy rossz SMTP-jelszó megállítson vagy
-    // kivétellel elszálljon — legfeljebb a riport-email marad el.
-
+    // Egyszerű, szöveges riport-email egy hibás futtatásról. Nem dob kivételt:
+    // bool-t ad vissza, hogy sikerült-e (egy rossz SMTP-jelszó ne állítson meg éjszakai futtatást).
     Task<bool> SendFailureReportAsync(TestRunRecord record);
 
-    // Egy rövid, "ez egy teszt email" tartalmú üzenetet küld — a Beállítások oldal
-    // "Teszt email küldése" gombjához, hogy az SMTP-adatok helyessége gyorsan ellenőrizhető legyen.</summary>
-
+    // Rövid teszt email a Beállítások "Teszt email küldése" gombjához.
     Task<bool> SendTestEmailAsync();
 }
 
-
-// A .NET beépített System.Net.Mail.SmtpClient-jét használja — nincs hozzá külön NuGet-csomag.
-// Az SmtpClient a .NET-ben elavultként (obsolete) van jelölve újabb, aszinkron-natív
-// megoldások (pl. MailKit) javára, de egyszerű, alkalmi email-küldéshez (nem nagy
-// volumenű, nem teljesítménykritikus) még mindig működik és a legkevesebb új függőséggel jár.
-
+/// <summary>
+/// MailKit-alapú SMTP-küldés. Előnyei a System.Net.Mail.SmtpClient-hez képest:
+/// helyesen kezeli az implicit SSL-t (465) és a STARTTLS-t (587), állítható időtúllépés,
+/// és pontos hibaüzenetek (hitelesítés / kapcsolat / TLS).
+/// NuGet: MailKit (az AT.App projektben).
+/// </summary>
 public sealed class EmailNotificationService : IEmailNotificationService
 {
-    private readonly AT.Infrastructure.ISettingsService _settingsService;
-    private readonly AT.Infrastructure.ITestCategoryService _categoryService;
+    private const int TimeoutMilliseconds = 20_000;
+
+    private readonly ISettingsService _settingsService;
+    private readonly ITestCategoryService _categoryService;
     private readonly INotificationService _notificationService;
 
     public EmailNotificationService(
-        AT.Infrastructure.ISettingsService settingsService,
-        AT.Infrastructure.ITestCategoryService categoryService,
+        ISettingsService settingsService,
+        ITestCategoryService categoryService,
         INotificationService notificationService)
     {
         _settingsService = settingsService;
@@ -48,22 +45,17 @@ public sealed class EmailNotificationService : IEmailNotificationService
 
     public async Task<bool> SendFailureReportAsync(TestRunRecord record)
     {
-        var settings = _settingsService.Current;
-
-        if (!settings.EmailNotificationsEnabled)
+        if (!_settingsService.Current.EmailNotificationsEnabled)
             return false;
 
-        var subject = $"[AT Framework] Ütemezett teszt hibával futott le: {record.TestName}";
-        var body = BuildFailureReportBody(record);
-
-        return await TrySendAsync(subject, body);
+        var subject = $"[AT Studio] Ütemezett teszt hibával futott le: {record.TestName}";
+        return await TrySendAsync(subject, BuildFailureReportBody(record));
     }
 
     public async Task<bool> SendTestEmailAsync()
     {
-        const string subject = "[AT Framework] Teszt email";
-        const string body = "Ez egy teszt email az AT Framework riport-email beállításainak ellenőrzésére.\r\n\r\nHa ezt megkaptad, az SMTP-beállítások helyesek.";
-
+        const string subject = "[AT Studio] Teszt email";
+        const string body = "Ez egy teszt email az AT Studio riport-email beállításainak ellenőrzésére.\r\n\r\nHa ezt megkaptad, az SMTP-beállítások helyesek.";
         return await TrySendAsync(subject, body);
     }
 
@@ -86,40 +78,79 @@ public sealed class EmailNotificationService : IEmailNotificationService
             return false;
         }
 
+        MimeMessage message;
         try
         {
-            using var client = new SmtpClient(settings.SmtpHost, settings.SmtpPort)
-            {
-                EnableSsl = settings.SmtpUseSsl,
-                DeliveryMethod = SmtpDeliveryMethod.Network
-            };
+            message = new MimeMessage();
+            message.From.Add(MailboxAddress.Parse(settings.EmailFrom.Trim()));
+            foreach (var recipient in recipients)
+                message.To.Add(MailboxAddress.Parse(recipient));
+            message.Subject = subject;
+            message.Body = new TextPart("plain") { Text = body };
+        }
+        catch (ParseException)
+        {
+            _notificationService.Show("Riport-email kihagyva: érvénytelen feladó vagy címzett e-mail cím.", NotificationType.Warning);
+            return false;
+        }
+
+        var host = settings.SmtpHost.Trim();
+        var port = settings.SmtpPort <= 0 ? 587 : settings.SmtpPort;
+
+        try
+        {
+            using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = TimeoutMilliseconds };
+
+            await client.ConnectAsync(host, port, ResolveSecurity(port, settings.SmtpUseSsl));
 
             if (!string.IsNullOrWhiteSpace(settings.SmtpUsername))
-                client.Credentials = new NetworkCredential(settings.SmtpUsername, settings.SmtpPassword ?? "");
+                await client.AuthenticateAsync(settings.SmtpUsername.Trim(), settings.SmtpPassword ?? "");
 
-            using var message = new MailMessage
-            {
-                From = new MailAddress(settings.EmailFrom),
-                Subject = subject,
-                Body = body,
-                IsBodyHtml = false
-            };
-
-            foreach (var recipient in recipients)
-                message.To.Add(recipient);
-
-            await client.SendMailAsync(message);
+            await client.SendAsync(message);
+            await client.DisconnectAsync(true);
             return true;
+        }
+        catch (MailKit.Security.AuthenticationException ex)
+        {
+            Fail($"Hitelesítési hiba — hibás felhasználónév/jelszó. Gmailnél/Office 365-nél alkalmazásjelszó kell. ({ex.Message})");
+        }
+        catch (MailKit.Net.Smtp.SmtpCommandException ex)
+        {
+            Fail($"Az SMTP-szerver elutasította a kérést ({(int)ex.StatusCode}): {ex.Message}");
+        }
+        catch (MailKit.Security.SslHandshakeException)
+        {
+            Fail($"TLS/SSL kézfogás sikertelen. Ellenőrizd a portot és az SSL beállítást (587 = STARTTLS, 465 = SSL).");
+        }
+        catch (SocketException ex)
+        {
+            Fail($"Nem érhető el a szerver ({host}:{port}): {ex.Message}");
+        }
+        catch (OperationCanceledException)
+        {
+            Fail($"Időtúllépés a szerverhez kapcsolódáskor ({host}:{port}). Tűzfal vagy rossz port?");
         }
         catch (Exception ex)
         {
-            _notificationService.Show($"Riport-email küldése sikertelen: {ex.Message}", NotificationType.Warning);
-            return false;
+            Fail(ex.Message);
         }
+
+        return false;
     }
 
-    // A címzett-listát vesszővel és/vagy soronkénti tördeléssel is elfogadja,
-    // hogy a Beállítások mezőjébe akár egy sorba, akár soronként egyet írva is működjön.
+    private void Fail(string reason)
+        => _notificationService.Show($"Riport-email küldése sikertelen: {reason}", NotificationType.Warning);
+
+    // 465 → implicit SSL; egyébként SSL bekapcsolva → STARTTLS (587);
+    // SSL kikapcsolva → STARTTLS ha a szerver tudja, különben titkosítatlan.
+    private static SecureSocketOptions ResolveSecurity(int port, bool useSsl)
+    {
+        if (port == 465)
+            return SecureSocketOptions.SslOnConnect;
+
+        return useSsl ? SecureSocketOptions.StartTls : SecureSocketOptions.StartTlsWhenAvailable;
+    }
+
     private static List<string> ParseRecipients(string raw)
     {
         return raw
@@ -162,7 +193,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
         }
 
         lines.Add("");
-        lines.Add("Ez egy automatikus üzenet az AT Framework ütemezett futtatásától.");
+        lines.Add("Ez egy automatikus üzenet az AT Studio ütemezett futtatásától.");
 
         return string.Join("\r\n", lines);
     }

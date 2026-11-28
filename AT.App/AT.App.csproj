@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+		<PackageReference Include="MailKit" Version="5.0.0" />
 		<PackageReference Include="Microsoft.Extensions.Hosting" Version="9.0.0" />
 	</ItemGroup>
 
@@ -66,9 +67,7 @@
 		<ItemGroup>
 			<AppiumRuntimeFiles Include="..\AT.AppiumRuntime\**\*.*" />
 		</ItemGroup>
-		<Copy SourceFiles="@(AppiumRuntimeFiles)"
-		      DestinationFiles="@(AppiumRuntimeFiles -> '$(PublishDir)AppiumRuntime\%(RecursiveDir)%(Filename)%(Extension)')"
-		      SkipUnchangedFiles="true" />
+		<Copy SourceFiles="@(AppiumRuntimeFiles)" DestinationFiles="@(AppiumRuntimeFiles -> '$(PublishDir)AppiumRuntime\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
 	</Target>
 
 </Project>
