@@ -23,11 +23,14 @@ public interface IScheduledTaskService
 
 /// <summary>
 /// Az ütemezett feladatokat egyetlen JSON-fájlban tárolja — hasonlóan a Beállítások és
-/// az Előzmények tárolási mintájához. A fájl helye a Beállításokban megadott (vagy alapértelmezett,
-/// Asztalra mutató) mappa; a fájlnév fix: scheduled-tasks.json.
+/// az Előzmények tárolási mintájához. A fájl az előzmény-mappa (Beállításokban megadott,
+/// vagy alapértelmezetten az Asztal) "schedules" almappájában van; a fájlnév fix:
+/// scheduled-tasks.json. A régi, a gyökérben lévő fájlt az első használatkor áthelyezi.
 /// </summary>
 public sealed class ScheduledTaskService : IScheduledTaskService
 {
+    private const string FileName = "scheduled-tasks.json";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -46,12 +49,14 @@ public sealed class ScheduledTaskService : IScheduledTaskService
 
     private string ResolveFilePath()
     {
-        var folder = string.IsNullOrWhiteSpace(_settingsService.Current.TestHistoryFolderPath)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-            : _settingsService.Current.TestHistoryFolderPath!;
+        var root = HistoryFolders.ResolveRoot(_settingsService);
 
-        Directory.CreateDirectory(folder);
-        return Path.Combine(folder, "scheduled-tasks.json");
+        // A régi (lapos) szerkezetből áthelyezi a fájlt az új "schedules" almappába —
+        // csak akkor, ha az új helyen még nincs ilyen fájl, így nem írja felül a meglévőt.
+        HistoryFolders.MigrateLegacyFile(root, FileName, HistoryFolders.SchedulesFolderName);
+
+        var folder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.SchedulesFolderName);
+        return Path.Combine(folder, FileName);
     }
 
     public async Task LoadAsync()

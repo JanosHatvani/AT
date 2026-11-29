@@ -73,11 +73,12 @@ public sealed class TestCategoryService : ITestCategoryService
 
     private string ResolveFilePath()
     {
-        var folder = string.IsNullOrWhiteSpace(_settingsService.Current.TestHistoryFolderPath)
-            ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-            : _settingsService.Current.TestHistoryFolderPath!;
+        var root = HistoryFolders.ResolveRoot(_settingsService);
 
-        Directory.CreateDirectory(folder);
+        // A régi (lapos) szerkezetből áthelyezi a fájlt az új "categories" almappába.
+        HistoryFolders.MigrateLegacyRunsAndCategories(root);
+
+        var folder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.CategoriesFolderName);
         return Path.Combine(folder, "test-categories.json");
     }
 
