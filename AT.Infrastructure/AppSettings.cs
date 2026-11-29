@@ -1,3 +1,5 @@
+using AT.Core.Models;
+
 namespace AT.Infrastructure;
 
 public enum ScreenshotCaptureMode
@@ -20,6 +22,8 @@ public sealed class AppSettings
     public string DefaultBrowser { get; set; } = "Chrome";
 
     public int DefaultTimeoutSeconds { get; set; } = 10;
+
+    public EmailSendMode EmailSendMode { get; set; } = EmailSendMode.OnFailureOnly;
 
     public string? DefaultAvdName { get; set; }
 

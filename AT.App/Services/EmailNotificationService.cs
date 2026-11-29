@@ -1,9 +1,9 @@
+using System.IO;
 using System.Net.Sockets;
 using AT.App.Models;
 using AT.Core.Models;
 using AT.Infrastructure;
 using MailKit;
-using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 
@@ -11,19 +11,20 @@ namespace AT.App.Services;
 
 public interface IEmailNotificationService
 {
-    // Egyszerű, szöveges riport-email egy hibás futtatásról. Nem dob kivételt:
-    // bool-t ad vissza, hogy sikerült-e (egy rossz SMTP-jelszó ne állítson meg éjszakai futtatást).
-    Task<bool> SendFailureReportAsync(TestRunRecord record);
+    // Riport-email egy ütemezett futtatásról. A Beállítások "Mikor küldjön emailt" értéke
+    // (csak hiba / mindig / csak siker) dönti el, hogy az adott eredménynél megy-e levél.
+    // Nem dob kivételt: bool-t ad vissza, hogy elküldte-e (egy rossz SMTP-jelszó ne állítson
+    // meg éjszakai futtatást).
+    // abortReason: ha a futás nem fejeződött be rendesen (pl. a driver el sem indult),
+    // az is hibásnak számít, akkor is, ha egyetlen lépés sem futott le hibával.
+    Task<bool> SendRunReportAsync(TestRunRecord record, string? abortReason = null);
 
     // Rövid teszt email a Beállítások "Teszt email küldése" gombjához.
     Task<bool> SendTestEmailAsync();
 }
 
 /// <summary>
-/// MailKit-alapú SMTP-küldés. Előnyei a System.Net.Mail.SmtpClient-hez képest:
-/// helyesen kezeli az implicit SSL-t (465) és a STARTTLS-t (587), állítható időtúllépés,
-/// és pontos hibaüzenetek (hitelesítés / kapcsolat / TLS).
-/// NuGet: MailKit (az AT.App projektben).
+/// MailKit-alapú SMTP-küldés. NuGet: MailKit (az AT.App projektben).
 /// </summary>
 public sealed class EmailNotificationService : IEmailNotificationService
 {
@@ -32,24 +33,69 @@ public sealed class EmailNotificationService : IEmailNotificationService
     private readonly ISettingsService _settingsService;
     private readonly ITestCategoryService _categoryService;
     private readonly INotificationService _notificationService;
+    private readonly ITestReportService _reportService;
 
     public EmailNotificationService(
         ISettingsService settingsService,
         ITestCategoryService categoryService,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        ITestReportService reportService)
     {
         _settingsService = settingsService;
         _categoryService = categoryService;
         _notificationService = notificationService;
+        _reportService = reportService;
     }
 
-    public async Task<bool> SendFailureReportAsync(TestRunRecord record)
+    public async Task<bool> SendRunReportAsync(TestRunRecord record, string? abortReason = null)
     {
-        if (!_settingsService.Current.EmailNotificationsEnabled)
+        var settings = _settingsService.Current;
+
+        if (!settings.EmailNotificationsEnabled)
             return false;
 
-        var subject = $"[AT Studio] Ütemezett teszt hibával futott le: {record.TestName}";
-        return await TrySendAsync(subject, BuildFailureReportBody(record));
+        var isFailure = record.HasFailures || !string.IsNullOrWhiteSpace(abortReason);
+
+        var shouldSend = settings.EmailSendMode switch
+        {
+            EmailSendMode.Always => true,
+            EmailSendMode.OnSuccessOnly => !isFailure,
+            _ => isFailure
+        };
+
+        if (!shouldSend)
+            return false;
+
+        var subject = isFailure
+            ? $"[AT Studio] Ütemezett teszt HIBÁVAL futott le: {record.TestName}"
+            : $"[AT Studio] Ütemezett teszt sikeresen lefutott: {record.TestName}";
+
+        // A teszt HTML-riportját csatoljuk a levélhez. Ha a riport generálása elromlik, a levél
+        // akkor is kimegy (csatolmány nélkül) — az értesítés fontosabb, mint a melléklet.
+        (string FileName, string Html)? attachment = null;
+        try
+        {
+            var html = _reportService.GenerateHtml(record);
+            attachment = (BuildReportFileName(record), html);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"A riport csatolása kimaradt (generálási hiba): {ex.Message}", NotificationType.Warning);
+        }
+
+        return await TrySendAsync(subject, BuildReportBody(record, isFailure, abortReason), attachment);
+    }
+
+    private static string BuildReportFileName(TestRunRecord record)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safeName = new string(record.TestName.Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+        if (string.IsNullOrEmpty(safeName))
+            safeName = "teszt";
+        if (safeName.Length > 60)
+            safeName = safeName[..60];
+
+        return $"{safeName}-riport-{record.StartedAt:yyyyMMdd-HHmmss}.html";
     }
 
     public async Task<bool> SendTestEmailAsync()
@@ -59,7 +105,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
         return await TrySendAsync(subject, body);
     }
 
-    private async Task<bool> TrySendAsync(string subject, string body)
+    private async Task<bool> TrySendAsync(string subject, string body, (string FileName, string Html)? attachment = null)
     {
         var settings = _settingsService.Current;
 
@@ -86,7 +132,16 @@ public sealed class EmailNotificationService : IEmailNotificationService
             foreach (var recipient in recipients)
                 message.To.Add(MailboxAddress.Parse(recipient));
             message.Subject = subject;
-            message.Body = new TextPart("plain") { Text = body };
+
+            var builder = new BodyBuilder { TextBody = body };
+            if (attachment is { } file)
+            {
+                builder.Attachments.Add(
+                    file.FileName,
+                    System.Text.Encoding.UTF8.GetBytes(file.Html),
+                    MimeKit.ContentType.Parse("text/html; charset=utf-8"));
+            }
+            message.Body = builder.ToMessageBody();
         }
         catch (ParseException)
         {
@@ -120,7 +175,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
         }
         catch (MailKit.Security.SslHandshakeException)
         {
-            Fail($"TLS/SSL kézfogás sikertelen. Ellenőrizd a portot és az SSL beállítást (587 = STARTTLS, 465 = SSL).");
+            Fail("TLS/SSL kézfogás sikertelen. Ellenőrizd a portot és az SSL beállítást (587 = STARTTLS, 465 = SSL).");
         }
         catch (SocketException ex)
         {
@@ -160,29 +215,33 @@ public sealed class EmailNotificationService : IEmailNotificationService
             .ToList();
     }
 
-    private string BuildFailureReportBody(TestRunRecord record)
+    private string BuildReportBody(TestRunRecord record, bool isFailure, string? abortReason)
     {
         var categoryName = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.Name;
 
         var lines = new List<string>
         {
+            isFailure ? "Eredmény: HIBÁS" : "Eredmény: SIKERES",
+            "",
             $"Teszt neve: {record.TestName}",
             $"Kategória: {(string.IsNullOrWhiteSpace(categoryName) ? "—" : categoryName)}",
             $"Modul: {TargetLabel(record.Target)}",
             $"Indult: {record.StartedAt:yyyy.MM.dd. HH:mm:ss}",
             $"Befejeződött: {record.FinishedAt:yyyy.MM.dd. HH:mm:ss}",
-            $"Összegzés: {record.PassedCount}/{record.TotalSteps} sikeres, {record.FailedCount} hibás, {record.SkippedCount} kihagyva",
-            "",
-            "Hibás lépések:"
+            $"Összegzés: {record.PassedCount}/{record.TotalSteps} sikeres, {record.FailedCount} hibás, {record.SkippedCount} kihagyva"
         };
 
-        var failedSteps = record.StepResults.Where(s => s.Status == TestStatus.Failed).ToList();
-        if (failedSteps.Count == 0)
+        if (!string.IsNullOrWhiteSpace(abortReason))
         {
-            lines.Add("(nincs részletezett hibás lépés)");
+            lines.Add("");
+            lines.Add($"A futtatás megszakadt / nem indult el: {abortReason}");
         }
-        else
+
+        var failedSteps = record.StepResults.Where(s => s.Status == TestStatus.Failed).ToList();
+        if (failedSteps.Count > 0)
         {
+            lines.Add("");
+            lines.Add("Hibás lépések:");
             foreach (var step in failedSteps)
             {
                 var attemptSuffix = step.AttemptCount > 1 ? $" ({step.AttemptCount} próbálkozás után)" : "";

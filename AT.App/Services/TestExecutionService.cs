@@ -73,6 +73,10 @@ public sealed class TestExecutionService : ITestExecutionService
 
         var results = steps.Select(s => new StepRunState(s)).ToList();
 
+        // Ha a futás nem fejeződik be rendesen (driver-indítási hiba, végtelen ciklus), az is
+        // hibásnak számít — enélkül egy el sem indult teszt "sikeresként" mehetne ki emailben.
+        string? abortReason = null;
+
         try
         {
             await StartDriverAsync(target, browserName);
@@ -133,6 +137,7 @@ public sealed class TestExecutionService : ITestExecutionService
 
             if (hitExecutionLimit)
             {
+                abortReason = $"több mint {StepFlowResolver.MaxStepExecutions} lépés futott le (valószínűleg végtelen ciklus az ugrások miatt)";
                 _notificationService.Show(
                     $"Ütemezett futtatás leállt: több mint {StepFlowResolver.MaxStepExecutions} lépés futott le ({testName}) — valószínűleg végtelen ciklusba került az ugrások miatt.",
                     NotificationType.Error);
@@ -140,6 +145,7 @@ public sealed class TestExecutionService : ITestExecutionService
         }
         catch (Exception ex)
         {
+            abortReason = ex.Message;
             _notificationService.Show($"Ütemezett futtatás indítása sikertelen ({testName}): {ex.Message}", NotificationType.Error);
         }
 
@@ -177,36 +183,27 @@ public sealed class TestExecutionService : ITestExecutionService
             _notificationService.Show($"Ütemezett futtatás előzményének mentése sikertelen ({testName}): {ex.Message}", NotificationType.Warning);
         }
 
-        var hasFailed = record.HasFailures;
+        var hasFailed = record.HasFailures || abortReason is not null;
         _notificationService.Show(
             hasFailed
                 ? $"Ütemezett teszt lefutott, de hibával: {testName}."
                 : $"Ütemezett teszt sikeresen lefutott: {testName}.",
             hasFailed ? NotificationType.Error : NotificationType.Success);
 
-        // Riport-email csak hiba esetén megy ki, és csak akkor, ha a Beállításokban be van
-        // kapcsolva (lásd EmailNotificationService.SendFailureReportAsync — ott dől el, hogy
-        // az EmailNotificationsEnabled be van-e kapcsolva, és vannak-e érvényes SMTP-adatok).
-        // Ez a szolgáltatás jelenleg kizárólag a SchedulerService-ből hívódik (a Web/Desktop/
-        // Mobil ViewModel-ek kézi futtatása a saját RunStepsCoreAsync-jüket használja, nem ezt),
-        // tehát minden ide érkező futtatás definíció szerint ütemezett — nincs szükség külön
-        // isScheduled paraméterre ahhoz, hogy csak ütemezett hibánál küldjön emailt.
+        // Riport-email: hogy mikor megy ki (csak hiba / mindig / csak siker), azt az
+        // EmailNotificationService.SendRunReportAsync dönti el a Beállítások alapján — itt
+        // minden ütemezett futás végén hívjuk. Ez a szolgáltatás kizárólag a SchedulerService-ből
+        // hívódik (a kézi futtatás a ViewModel-ek saját RunStepsCoreAsync-jét használja),
+        // tehát minden ide érkező futtatás definíció szerint ütemezett.
 
-        if (hasFailed)
+        try
         {
-            try
-            {
-                await _emailNotificationService.SendFailureReportAsync(record);
-            }
-            catch (Exception ex)
-            {
-                // Az EmailNotificationService már maga sem dob kivételt normál esetben (lásd
-                // ott a try-catch-et), de ez egy extra biztonsági háló, hogy egy esetleges,
-                // előre nem látott hiba az email-küldésben semmiképp ne akassza meg vagy
-                // buktassa el az egész ütemezett futtatást.
-
-                _notificationService.Show($"Riport-email küldése váratlan hibával leállt ({testName}): {ex.Message}", NotificationType.Warning);
-            }
+            await _emailNotificationService.SendRunReportAsync(record, abortReason);
+        }
+        catch (Exception ex)
+        {
+            // Extra biztonsági háló: egy váratlan email-hiba ne akassza meg az ütemezett futtatást.
+            _notificationService.Show($"Riport-email küldése váratlan hibával leállt ({testName}): {ex.Message}", NotificationType.Warning);
         }
 
         return record;

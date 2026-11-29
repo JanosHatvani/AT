@@ -156,15 +156,26 @@
             </StackPanel>
         </Border>
 
-        <!-- ===================== RIPORT-EMAIL (ütemezett futtatás hibája esetén) ===================== -->
+        <!-- ===================== RIPORT-EMAIL (ütemezett futtatás után) ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
                 <TextBlock Text="Riport-email" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
 
-                <CheckBox Content="Email küldése, ha egy ütemezett (automatikus) futtatás hibával fejeződik be"
+                <CheckBox Content="Riport-email küldése ütemezett (automatikus) futtatások után"
                           IsChecked="{Binding EmailNotificationsEnabled}" Margin="0,0,0,4" />
-                <TextBlock Text="Csak az Ütemezett feladatok oldalon beállított, automatikus futtatásokra vonatkozik — kézi futtatás hibája esetén nem küld emailt."
-                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,0,0,16" />
+                <TextBlock Text="Csak az Ütemezett feladatok oldalon beállított, automatikus futtatásokra vonatkozik — kézi futtatás után nem küld emailt."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,0,0,12" />
+
+                <TextBlock Text="Mikor küldjön emailt" Style="{StaticResource FieldLabelStyle}"
+                           IsEnabled="{Binding AreEmailFieldsEditable}" />
+                <StackPanel Margin="0,0,0,16" IsEnabled="{Binding AreEmailFieldsEditable}">
+                    <RadioButton Content="Csak hibás futtatás esetén" GroupName="EmailSendMode"
+                                 IsChecked="{Binding IsEmailOnFailureOnly}" Margin="0,0,0,6" />
+                    <RadioButton Content="Csak sikeres futtatás esetén" GroupName="EmailSendMode"
+                                 IsChecked="{Binding IsEmailOnSuccessOnly}" Margin="0,0,0,6" />
+                    <RadioButton Content="Mindig (sikeres és hibás futtatás után is)" GroupName="EmailSendMode"
+                                 IsChecked="{Binding IsEmailAlways}" />
+                </StackPanel>
 
                 <Grid Margin="0,0,0,4" IsEnabled="{Binding AreEmailFieldsEditable}">
                     <Grid.ColumnDefinitions>

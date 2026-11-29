@@ -99,10 +99,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? testHistoryFolderPath;
 
-    // ===================== RIPORT-EMAIL (ütemezett futtatás hibája esetén) =====================
+    // ===================== RIPORT-EMAIL (ütemezett futtatás után) =====================
 
-    // Ha be van kapcsolva, egy ütemezett (automatikus) futtatás hibája esetén
-    // riport-emailt küld. Kézi futtatás hibája esetén nem küld.
+    // Ha be van kapcsolva, egy ütemezett (automatikus) futtatás után riport-emailt küld
+    // (hogy mikor, azt az EmailSendMode dönti el). Kézi futtatás után nem küld.
     [ObservableProperty]
     private bool emailNotificationsEnabled;
 
@@ -111,6 +111,35 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool AreEmailFieldsEditable => EmailNotificationsEnabled;
 
     partial void OnEmailNotificationsEnabledChanged(bool value) => OnPropertyChanged(nameof(AreEmailFieldsEditable));
+
+    // Mikor küldjön emailt: csak hibánál / mindig / csak sikeres futásnál.
+    [ObservableProperty]
+    private EmailSendMode emailSendMode = EmailSendMode.OnFailureOnly;
+
+    public bool IsEmailOnFailureOnly
+    {
+        get => EmailSendMode == EmailSendMode.OnFailureOnly;
+        set { if (value) EmailSendMode = EmailSendMode.OnFailureOnly; }
+    }
+
+    public bool IsEmailAlways
+    {
+        get => EmailSendMode == EmailSendMode.Always;
+        set { if (value) EmailSendMode = EmailSendMode.Always; }
+    }
+
+    public bool IsEmailOnSuccessOnly
+    {
+        get => EmailSendMode == EmailSendMode.OnSuccessOnly;
+        set { if (value) EmailSendMode = EmailSendMode.OnSuccessOnly; }
+    }
+
+    partial void OnEmailSendModeChanged(EmailSendMode value)
+    {
+        OnPropertyChanged(nameof(IsEmailOnFailureOnly));
+        OnPropertyChanged(nameof(IsEmailAlways));
+        OnPropertyChanged(nameof(IsEmailOnSuccessOnly));
+    }
 
     [ObservableProperty]
     private string? smtpHost;
@@ -261,6 +290,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         TestHistoryFolderPath = s.TestHistoryFolderPath;
 
         EmailNotificationsEnabled = s.EmailNotificationsEnabled;
+        EmailSendMode = s.EmailSendMode;
         SmtpHost = s.SmtpHost;
         SmtpPort = s.SmtpPort;
         SmtpUsername = s.SmtpUsername;
@@ -341,6 +371,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.TestHistoryFolderPath = NullIfEmpty(TestHistoryFolderPath);
 
         s.EmailNotificationsEnabled = EmailNotificationsEnabled;
+        s.EmailSendMode = EmailSendMode;
         s.SmtpHost = NullIfEmpty(SmtpHost);
         s.SmtpPort = SmtpPort <= 0 ? 587 : SmtpPort;
         s.SmtpUsername = NullIfEmpty(SmtpUsername);
@@ -395,6 +426,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsDarkTheme = false;
 
         EmailNotificationsEnabled = false;
+        EmailSendMode = EmailSendMode.OnFailureOnly;
         SmtpHost = null;
         SmtpPort = 587;
         SmtpUsername = null;
