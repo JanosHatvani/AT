@@ -32,6 +32,12 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
     /// <summary>A Beállítások oldalról jövő Android SDK-gyökér felülírása - ha üres, a környezeti változóra esik vissza.</summary>
     public string? SdkRootOverride { get; set; }
 
+    /// <summary>A telefon képernyőzárának PIN-kódja / jelszava (opcionális). Ha meg van adva,
+    /// a LaunchApp előtt az EnsureDeviceUnlockedAsync ezzel oldja fel a zárolt telefont, és az
+    /// Appium-session is megkapja unlockType/unlockKey opcióként. Csak betűk és számjegyek.
+    /// Minta/ujjlenyomat nem támogatott.</summary>
+    public string? UnlockPin { get; set; }
+
     public bool IsRunning => _driver is not null;
 
     /// <summary>Igaz, ha a LEGUTÓBB végrehajtott lépésnél az elsődleges lokátor nem volt
@@ -60,6 +66,73 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
     private static readonly string BundledAppiumMainJsPath =
         Path.Combine(BundledRuntimeRoot, "node_modules", "appium", "build", "lib", "main.js");
 
+    /// <summary>Ellenőrzi és — ha szükséges — kijavítja a UiAutomator2 driver manifest-
+    /// bejegyzését a megadott Appium-runtime gyökérmappában, HÁLÓZAT NÉLKÜL — magával a
+    /// VALÓDI "appium driver install" paranccsal, "--source=local" móddal, ami a
+    /// becsomagolt, MÁR OTT LÉVŐ driver-mappát használja forrásként (nem próbál letölteni
+    /// semmit az internetről). Ez megbízhatóbb, mint egy kézzel összeállított YAML-fájl —
+    /// garantáltan az Appium saját, elvárt formátumában íródik meg a manifest, elkerülve
+    /// bármilyen apró formátumbeli eltérésből fakadó, csendes visszaesést egy másik,
+    /// gyorsítótárazott forrásra. Ha a driver fájljai maguk hiányoznak (nem csak a
+    /// manifest elavult), ez a metódus csendben visszatér — ilyenkor a StartAsync alább
+    /// lévő, régi, PATH-alapú fallback-ja próbálkozik tovább.</summary>
+    private static void EnsureUiAutomator2DriverManifest(string appiumHome)
+    {
+        try
+        {
+            var driverDir = Path.Combine(appiumHome, "node_modules", "appium-uiautomator2-driver");
+            if (!File.Exists(Path.Combine(driverDir, "package.json")))
+                return; // a driver fájljai maguk hiányoznak — ezt itt nem tudjuk orvosolni
+
+            var extensionsYmlPath = Path.Combine(appiumHome, "node_modules", ".cache", "appium", "extensions.yml");
+            if (IsUiAutomator2ManifestUpToDate(extensionsYmlPath, driverDir))
+                return; // már helyes, nincs teendő
+
+            var nodePath = Path.Combine(appiumHome, "node", "node.exe");
+            var mainJsPath = Path.Combine(appiumHome, "node_modules", "appium", "build", "lib", "main.js");
+
+            if (!File.Exists(nodePath) || !File.Exists(mainJsPath))
+                return; // a becsomagolt runtime maga hiányos — a normál fallback próbálkozik tovább
+
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = nodePath,
+                Arguments = $"\"{mainJsPath}\" driver install --source=local \"{driverDir}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            // Explicit is beállítjuk (a ProcessStartInfo.EnvironmentVariables az
+            // aktuális folyamat env-jéből épül fel, ami már tartalmazza a StartAsync
+            // elején beállított APPIUM_HOME-ot, de erre a lépésre itt sincs ráhagyva
+            // semmi a véletlenre).
+            startInfo.EnvironmentVariables["APPIUM_HOME"] = appiumHome;
+
+            using var process = Process.Start(startInfo);
+            process?.WaitForExit(30000);
+        }
+        catch
+        {
+            // Ha bármi hiba történne (pl. jogosultsági probléma, vagy a "driver install"
+            // parancs maga hibázna), inkább hagyjuk, hogy a normál (PATH-alapú) fallback
+            // próbálkozzon tovább — ne akasszuk el emiatt az egész indítást.
+        }
+    }
+
+    private static bool IsUiAutomator2ManifestUpToDate(string extensionsYmlPath, string expectedInstallPath)
+    {
+        if (!File.Exists(extensionsYmlPath))
+            return false;
+
+        var content = File.ReadAllText(extensionsYmlPath);
+
+        // Egyszerű, de megbízható ellenőrzés: szerepel-e a manifestben PONTOSAN a várt,
+        // jelenlegi installPath — ha igen, nincs teendő; ha nem (mert hiányzik a fájl,
+        // vagy egy MÁSIK, elavult útvonalra mutat), újra kell generálni.
+        return content.Contains($"installPath: {expectedInstallPath}", StringComparison.OrdinalIgnoreCase);
+    }
+
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         if (_appiumService is not null)
@@ -71,6 +144,20 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
             // runtime mappájában él, nem a felhasználó globális %APPDATA%\.appium
             // mappájában — így a végfelhasználónak sosem kell driver-t telepítenie.
             Environment.SetEnvironmentVariable("APPIUM_HOME", BundledRuntimeRoot);
+
+            // TELEPÍTÉS-BIZTOS JAVÍTÁS: az Appium a driver-telepítéseket egy manifest-
+            // fájlban (node_modules\.cache\appium\extensions.yml) tartja nyilván, ami
+            // ABSZOLÚT elérési utat tartalmaz arra, hova lett a UiAutomator2 driver
+            // telepítve. Ha ezt a runtime-mappát (a node_modules-t is beleértve) sima
+            // fájlmásolással/telepítővel egy MÁSIK gépre/mappába másolják át (ahelyett,
+            // hogy ott futtatnák le a "driver install"-t), ez a manifest a RÉGI, már nem
+            // létező útvonalra fog mutatni — az Appium ekkor "Could not read the driver
+            // manifest..." hibával elutasítja a session-létrehozást, annak ellenére, hogy
+            // a driver fájljai FIZIKAILAG a helyükön vannak. Ez a hívás minden induláskor
+            // ellenőrzi és — hálózat nélkül, a driver saját package.json-jából kiolvasott
+            // adatok alapján — szükség esetén újraírja ezt a manifestet a JELENLEGI
+            // (AppContext.BaseDirectory-hoz képesti) elérési úttal.
+            EnsureUiAutomator2DriverManifest(BundledRuntimeRoot);
 
             // A UiAutomator2 driver saját (Node.js-oldali) folyamatában olvassa ki
             // ezeket — teljesen független attól, hogy a C# kód honnan tudja az SDK
@@ -148,6 +235,10 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
             if (!File.Exists(apkPath))
                 throw new FileNotFoundException("Nem található az APK a megadott elérési úton.", apkPath);
 
+            // Felügyelet nélküli (ütemezett) futásnál a telefon képernyője elalhatott/zárolódhatott —
+            // ébresztés + feloldás a session indítása ELŐTT, vagy érthető hibaüzenet, ha nem megy.
+            EnsureDeviceUnlockedAsync(cancellationToken).GetAwaiter().GetResult();
+
             var options = new AppiumOptions
             {
                 PlatformName = "Android",
@@ -156,9 +247,222 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
             };
             options.AddAdditionalAppiumOption("noReset", false);
 
+            // Tartalék: ha az ADB-s feloldás után a telefon mégis zárolt lenne, az Appium
+            // maga is megpróbálja feloldani a session indításakor.
+            if (!string.IsNullOrEmpty(UnlockPin))
+            {
+                options.AddAdditionalAppiumOption("unlockType", UnlockPin.All(char.IsDigit) ? "pin" : "password");
+                options.AddAdditionalAppiumOption("unlockKey", UnlockPin);
+            }
+
             _driver = new AndroidDriver(_appiumService!.ServiceUrl, options, TimeSpan.FromSeconds(90));
         }, cancellationToken);
     }
+
+
+    // ===================== TELEFON ÉBRESZTÉS / FELOLDÁS =====================
+
+    /// <summary>
+    /// Biztosítja, hogy a csatlakoztatott telefon ébren van és fel van oldva, mielőtt a teszt
+    /// használná (az ütemezett, felügyelet nélküli futásnál a képernyő elalhat és lezárulhat):
+    ///  1. nincs csatlakoztatott eszköz → érthető hiba;
+    ///  2. alvó képernyő → KEYCODE_WAKEUP;
+    ///  3. zárolás → "wm dismiss-keyguard", MENU gomb és felfelé húzás (zár nélküli/húzós zár);
+    ///  4. ha ez nem elég és van megadva PIN/jelszó (UnlockPin) → beírja és Entert nyom;
+    ///  5. ha utána is zárolva van → "a telefon zárolva van" hiba, a teendőkkel.
+    /// Minta és ujjlenyomat nem oldható fel így — ahhoz a zárat ki kell kapcsolni a teszttelefonon.
+    /// </summary>
+    public async Task EnsureDeviceUnlockedAsync(CancellationToken cancellationToken = default)
+    {
+        var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+
+        var devicesOutput = await RunAdbTextAsync(adbPath, "devices", cancellationToken);
+        var hasReadyDevice = devicesOutput
+            .Split('\n')
+            .Skip(1)
+            .Select(l => l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+            .Any(p => p.Length >= 2 && p[1].Trim() == "device");
+
+        if (!hasReadyDevice)
+        {
+            throw new InvalidOperationException(
+                "Nincs csatlakoztatott, engedélyezett Android eszköz. Ellenőrizd az USB-kábelt, a USB-hibakeresés bekapcsolását és az engedélyező ablakot a telefonon.");
+        }
+
+        var state = await GetDeviceLockStateAsync(adbPath, cancellationToken);
+
+        if (!state.Awake)
+        {
+            await RunAdbTextAsync(adbPath, "shell input keyevent KEYCODE_WAKEUP", cancellationToken);
+            await Task.Delay(800, cancellationToken);
+            state = await GetDeviceLockStateAsync(adbPath, cancellationToken);
+        }
+
+        if (!state.Locked)
+            return;
+
+        // 1. lépés: nem biztonságos (zár nélküli / húzós) zár feloldása.
+        var (width, height) = await ResolveDeviceScreenSizeAsync(adbPath, cancellationToken);
+        if (width <= 0 || height <= 0)
+            (width, height) = (720, 1480);
+
+        await RunAdbTextAsync(adbPath, "shell wm dismiss-keyguard", cancellationToken);
+        await RunAdbTextAsync(adbPath, "shell input keyevent 82", cancellationToken);
+        await RunAdbTextAsync(adbPath,
+            $"shell input swipe {width / 2} {(int)(height * 0.85)} {width / 2} {(int)(height * 0.25)} 300",
+            cancellationToken);
+        await Task.Delay(900, cancellationToken);
+
+        state = await GetDeviceLockStateAsync(adbPath, cancellationToken);
+        if (!state.Locked)
+            return;
+
+        // 2. lépés: PIN/jelszó beírása (a felhúzás után a PIN-bekérő látszik).
+        if (!string.IsNullOrEmpty(UnlockPin))
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(UnlockPin, "^[A-Za-z0-9]{1,32}$"))
+            {
+                throw new InvalidOperationException(
+                    "A telefon feloldó PIN/jelszó csak betűket és számjegyeket tartalmazhat (Beállítások).");
+            }
+
+            await RunAdbTextAsync(adbPath, $"shell input text {UnlockPin}", cancellationToken);
+            await Task.Delay(300, cancellationToken);
+            await RunAdbTextAsync(adbPath, "shell input keyevent 66", cancellationToken);
+            await Task.Delay(1500, cancellationToken);
+
+            state = await GetDeviceLockStateAsync(adbPath, cancellationToken);
+            if (!state.Locked)
+                return;
+
+            throw new InvalidOperationException(
+                "A telefon zárolva van, és a megadott PIN/jelszóval sem sikerült feloldani. Ellenőrizd a Beállításokban a telefon feloldó PIN-t (minta vagy ujjlenyomat nem támogatott).");
+        }
+
+        throw new InvalidOperationException(
+            "A telefon zárolva van. Add meg a telefon feloldó PIN-t a Beállításokban, vagy kapcsold ki a képernyőzárat a teszttelefonon.");
+    }
+
+    /// <summary>Lekérdezi ADB-vel, hogy a képernyő ébren van-e, és a zárolás (keyguard) látszik-e.
+    /// A dumpsys kimenet formátuma Android-verziónként eltér, ezért több ismert jelzőt is keres.
+    /// Ha egyik jelző sem található, "ébren és nincs zárolva" feltételezéssel él, hogy egy
+    /// felismerhetetlen kimenet ne akadályozzon feleslegesen egy működő tesztet.</summary>
+    private static async Task<(bool Awake, bool Locked)> GetDeviceLockStateAsync(string adbPath, CancellationToken cancellationToken)
+    {
+        var power = await RunAdbTextAsync(adbPath, "shell dumpsys power", cancellationToken);
+        var awake = !System.Text.RegularExpressions.Regex.IsMatch(power, @"mWakefulness=(Asleep|Dozing)");
+
+        var window = await RunAdbTextAsync(adbPath, "shell dumpsys window", cancellationToken);
+        var locked = System.Text.RegularExpressions.Regex.IsMatch(
+            window,
+            @"(isKeyguardShowing|mKeyguardShowing|mShowingLockscreen|mDreamingLockscreen)\s*[=:]\s*true|KeyguardServiceDelegate[\s\S]{0,300}?showing=true",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        // Alvó képernyő = zárolt képernyő is, ha a készülék zárolását kéri alváskor.
+        return (awake, locked);
+    }
+
+    /// <summary>
+    /// Csatlakozik ahhoz az alkalmazáshoz, ami ÉPP ELŐTÉRBEN FUT a telefonon — SEM nem
+    /// telepít, SEM nem indít el semmit (ellentétben a LaunchApp-pal, ami az "app"
+    /// capability-n keresztül mindig telepít/(újra)indít egy konkrét APK-t). Ez a Felvevő
+    /// módhoz kell: a felhasználó KÉZZEL, közvetlenül a telefonon nyitja meg az
+    /// alkalmazást, mi csak "belecsatlakozunk" a már futó session-be, hogy az automatikus
+    /// szövegfelismerés (TryReadElementTextAsync — ehhez aktív Appium-session kell) is
+    /// működjön, LaunchApp lépés futtatása nélkül.
+    ///
+    /// ELŐBB explicit lekérdezzük ADB-vel, MELYIK csomag/activity fut épp előtérben
+    /// ("dumpsys activity" / tartalékként "dumpsys window windows"), és AZZAL a konkrét
+    /// csomagnévvel csatlakozunk (appPackage/appActivity + noReset=true, hogy NE
+    /// telepítsen/indítson újra semmit) — ez megbízhatóbb, mint egy teljesen "app"
+    /// nélküli, "csupasz" session, ami némely UiAutomator2-verzióban csendben
+    /// hibázhatna.
+    /// </summary>
+    public async Task AttachToRunningAppAsync(CancellationToken cancellationToken = default)
+    {
+        if (_appiumService is null)
+            throw new InvalidOperationException("Az Appium szerver nincs elindítva — hívd meg előbb a StartAsync-et.");
+
+        if (_driver is not null)
+            return;
+
+        var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+        var (package, activity) = await ResolveForegroundAppAsync(adbPath, cancellationToken);
+
+        await Task.Run(() =>
+        {
+            var options = new AppiumOptions
+            {
+                PlatformName = "Android",
+                AutomationName = "UiAutomator2"
+            };
+
+            if (!string.IsNullOrEmpty(package))
+            {
+                options.AddAdditionalAppiumOption("appPackage", package);
+                if (!string.IsNullOrEmpty(activity))
+                    options.AddAdditionalAppiumOption("appActivity", activity);
+
+                // noReset + dontStopAppOnReset: NEM telepít/reinstallál, NEM zárja be —
+                // egyszerűen "rákapcsolódik" a MÁR FUTÓ, megadott csomagra/activity-re.
+                options.AddAdditionalAppiumOption("noReset", true);
+                options.AddAdditionalAppiumOption("dontStopAppOnReset", true);
+            }
+            // Ha nem sikerült megállapítani, melyik app fut (package == null), "app"
+            // capability nélküli, "csupasz" session-nel próbálkozunk — ez a korábbi,
+            // tartalék viselkedés, ha az ADB-lekérdezés bármiért nem adott eredményt.
+
+            options.AddAdditionalAppiumOption("autoLaunch", false);
+
+            _driver = new AndroidDriver(_appiumService!.ServiceUrl, options, TimeSpan.FromSeconds(30));
+        }, cancellationToken);
+    }
+
+    /// <summary>Megpróbálja megállapítani ADB-vel, melyik csomag/activity fut épp
+    /// előtérben — két egymást követő próbálkozással (eltérő Android-verziók eltérő
+    /// "dumpsys" kimeneti formátumot használhatnak). Ha egyik sem sikerül, (null, null)-t
+    /// ad vissza — a hívó ekkor "app" nélküli, "csupasz" session-nel próbálkozik
+    /// tartalékként.</summary>
+    private static async Task<(string? Package, string? Activity)> ResolveForegroundAppAsync(string adbPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var output = await RunAdbTextAsync(adbPath, "shell dumpsys activity activities", cancellationToken);
+            var match = System.Text.RegularExpressions.Regex.Match(
+                output, @"m(?:Resumed|Focused)Activity:.*?\s([a-zA-Z0-9_.]+)/([a-zA-Z0-9_.]+)");
+            if (match.Success)
+                return NormalizeForegroundApp(match.Groups[1].Value, match.Groups[2].Value);
+        }
+        catch
+        {
+            // Folytatjuk a tartalék próbálkozással.
+        }
+
+        try
+        {
+            var output = await RunAdbTextAsync(adbPath, "shell dumpsys window windows", cancellationToken);
+            var match = System.Text.RegularExpressions.Regex.Match(
+                output, @"mCurrentFocus=Window\{[^ ]+ [^ ]+ ([a-zA-Z0-9_.]+)/([a-zA-Z0-9_.]+)\}");
+            if (match.Success)
+                return NormalizeForegroundApp(match.Groups[1].Value, match.Groups[2].Value);
+        }
+        catch
+        {
+            // Ha ez sem sikerül, a hívó "app" nélküli, "csupasz" session-nel próbálkozik.
+        }
+
+        return (null, null);
+    }
+
+    /// <summary>A dumpsys kimenetében az activity-név gyakran rövidített, pont-kezdetű
+    /// formában szerepel (pl. ".MainActivity") — ilyenkor a csomagnévvel egészítjük ki
+    /// a teljes, minősített névhez (pl. "com.companyname.gameon.MainActivity").</summary>
+    private static (string? Package, string? Activity) NormalizeForegroundApp(string package, string activityRaw)
+    {
+        var activity = activityRaw.StartsWith('.') ? package + activityRaw : activityRaw;
+        return (package, activity);
+    }
+
 
     /// <summary>Az IAutomationDriver szerződés kötelező tagja — a mobil modulban ez a LaunchApp-ra delegál.</summary>
     public Task NavigateAsync(string target, CancellationToken cancellationToken = default)
@@ -229,7 +533,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 var targetY = (int)(relativeY * size.Height);
 
                 var pageSource = _driver.PageSource;
-                var doc = System.Xml.Linq.XDocument.Parse(pageSource);
+                var doc = ParseHierarchy(pageSource);
 
                 System.Xml.Linq.XElement? best = null;
                 long bestArea = long.MaxValue;
@@ -297,7 +601,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
             var xml = await File.ReadAllTextAsync(localTempPath, cancellationToken);
             try { File.Delete(localTempPath); } catch { /* ignore */ }
 
-            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            var doc = ParseHierarchy(xml);
 
             System.Xml.Linq.XElement? best = null;
             long bestArea = long.MaxValue;
@@ -378,12 +682,19 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         var (descIdx, descCount) = MatchInfo("content-desc", contentDesc);
         var (clsIdx, clsCount) = MatchInfo("class", className);
 
+        var text = best.Attribute("text")?.Value ?? "";
+        var (textIdx, textCount) = MatchInfo("text", text);
+
         return new MobileElementInfo
         {
             ResourceId = resourceId,
             ContentDesc = contentDesc,
             ClassName = className,
-            Text = best.Attribute("text")?.Value ?? "",
+            Text = text,
+            TextMatchIndex = textIdx,
+            TextMatchCount = textCount,
+            XPath = BuildAttributeXPath(allElements, best),
+            AbsoluteXPath = BuildAbsoluteXPath(best),
             ResourceIdMatchIndex = resIdx,
             ResourceIdMatchCount = resCount,
             ContentDescMatchIndex = descIdx,
@@ -391,6 +702,110 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
             ClassNameMatchIndex = clsIdx,
             ClassNameMatchCount = clsCount
         };
+    }
+
+
+    /// <summary>Beolvassa a UI-hierarchia XML-t, és az Appium PageSource formájára hozza:
+    /// az "adb shell uiautomator dump" minden elemet "node" néven ad (a class csak
+    /// attribútum), az Appium PageSource viszont a class értékét használja elemnévként
+    /// (pl. &lt;android.widget.EditText&gt;). Az átnevezéssel az XPath-jelöltek és az
+    /// ADB-alapú keresés ugyanúgy működik, mint amit az Appium session ténylegesen lát.</summary>
+    private static System.Xml.Linq.XDocument ParseHierarchy(string xml)
+    {
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+
+        foreach (var el in doc.Descendants().Where(e => e.Name.LocalName == "node").ToList())
+        {
+            var cls = el.Attribute("class")?.Value;
+            if (!string.IsNullOrEmpty(cls) && IsValidXmlName(cls))
+                el.Name = cls;
+        }
+
+        return doc;
+    }
+
+    private static bool IsValidXmlName(string name)
+    {
+        try
+        {
+            System.Xml.XmlConvert.VerifyNCName(name);
+            return true;
+        }
+        catch (System.Xml.XmlException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>XPath string-literál idézése — az aposztrófot/idézőjelet tartalmazó
+    /// szövegeket is helyesen kezeli (szükség esetén concat()-tal).</summary>
+    private static string XPathLiteral(string value)
+    {
+        if (!value.Contains('\''))
+            return $"'{value}'";
+        if (!value.Contains('"'))
+            return $"\"{value}\"";
+
+        var parts = value.Split('\'');
+        return "concat(" + string.Join(", \"'\", ", parts.Select(p => $"'{p}'")) + ")";
+    }
+
+    /// <summary>Attribútum-alapú XPath: az első olyan attribútumot használja (resource-id,
+    /// content-desc, text sorrendben), amivel az elem egyedileg azonosítható. Ha egyik sem
+    /// egyedi, az első nem üres attribútumot használja, a találat sorszámával:
+    /// "(//class[@text='x'])[2]". Üres stringet ad, ha nincs használható attribútum.</summary>
+    private static string BuildAttributeXPath(
+        System.Collections.Generic.List<System.Xml.Linq.XElement> allElements,
+        System.Xml.Linq.XElement best)
+    {
+        var tag = best.Name.LocalName;
+        var attributeNames = new[] { "resource-id", "content-desc", "text" };
+
+        string? firstNonUnique = null;
+
+        foreach (var attribute in attributeNames)
+        {
+            var value = best.Attribute(attribute)?.Value;
+            if (string.IsNullOrEmpty(value))
+                continue;
+
+            var matches = allElements
+                .Where(e => e.Name.LocalName == tag && e.Attribute(attribute)?.Value == value)
+                .ToList();
+
+            var expression = $"//{tag}[@{attribute}={XPathLiteral(value)}]";
+
+            if (matches.Count <= 1)
+                return expression;
+
+            firstNonUnique ??= $"({expression})[{Math.Max(0, matches.IndexOf(best)) + 1}]";
+        }
+
+        return firstNonUnique ?? "";
+    }
+
+    /// <summary>Abszolút XPath a gyökértől: minden szinten az azonos nevű testvérek közötti
+    /// 1-alapú sorszámmal (pl. "/hierarchy/android.widget.FrameLayout[1]/android.view.ViewGroup[2]").</summary>
+    private static string BuildAbsoluteXPath(System.Xml.Linq.XElement element)
+    {
+        var segments = new System.Collections.Generic.List<string>();
+
+        for (var current = element; current is not null; current = current.Parent)
+        {
+            var name = current.Name.LocalName;
+            if (current.Parent is null)
+            {
+                segments.Add(name);
+                break;
+            }
+
+            var self = current;
+            var sameNameSiblings = current.Parent.Elements().Where(s => s.Name == self.Name).ToList();
+            segments.Add($"{name}[{sameNameSiblings.IndexOf(self) + 1}]");
+        }
+
+        segments.Reverse();
+        return "/" + string.Join("/", segments);
     }
 
     /// <summary>Egy nyers találati listát szűkít le a "domináns" (leggyakoribb) package-
@@ -642,6 +1057,13 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 _driver = null;
                 return null;
 
+            case MobileStepAction.PressBack:
+                // Appium AndroidDriver.PressKeyCode — az Android KEYCODE_BACK értéke 4.
+                // Ugyanazt csinálja, mint amikor a felhasználó a telefon Vissza gombját
+                // nyomja meg (fizikai vagy szoftveres navigációs sáv).
+                driver.PressKeyCode(4);
+                return null;
+
             default:
                 throw new NotSupportedException($"Ismeretlen művelet: {action}");
         }
@@ -864,6 +1286,406 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
 
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
+    // ===================== FELVEVŐ MÓD (Recorder) — ESZKÖZ-NATÍV BEMENET =====================
+    // FONTOS: ez a felvevő NEM a PC egerét figyeli (az élő kijelző képére kattintást),
+    // hanem a TELEFONON TÉNYLEGESEN végzett érintéseket — "adb shell getevent" (nyers
+    // Linux input event stream) segítségével, ami minden koppintást/húzást/Vissza gomb-
+    // nyomást lát, függetlenül attól, melyik alkalmazásban történt.
+    //
+    // KORLÁTOK, amiket érdemes tudni:
+    // - A nyers touch-koordináták kalibrációja (a képernyő tényleges felbontásához
+    //   igazítása) és a getevent-kimenet PONTOS FORMÁTUMA gyártónként/Android-
+    //   verziónként ELTÉRHET — ha egy adott telefonon nem működne megbízhatóan, ez a
+    //   leggyakoribb ok. Mind a "multitouch protocol A" (BTN_TOUCH DOWN/UP), mind a
+    //   "protocol B" (ABS_MT_TRACKING_ID) jelzésmódot figyeljük, hogy minél több
+    //   eszköztípust lefedjünk, de nincs garancia mindenre.
+    // - A begépelt szöveg (SendKeys/Clear) felismeréséhez AKTÍV Appium-session kell
+    //   (LaunchApp már lefutott) — session nélkül (csak adb-vel csatlakoztatva) a
+    //   kattintás/hosszan nyomás/húzás/Vissza felismerése működik, a szövegbeírásé nem.
+
+    /// <summary>Egy koppintást/hosszan nyomást jelez — a ViewModel a MEGLÉVŐ
+    /// CaptureElementAtAsync-nek adja tovább, ugyanúgy, mintha az élő kijelző képére
+    /// kattintottak volna PC-egérrel, csak itt a koordináták a telefon TÉNYLEGES
+    /// érintéséből származnak.</summary>
+    public event Action<double, double, bool>? TapGestureDetected;
+
+    /// <summary>Egy húzó-gesztust jelez, a magyar irány-szóval ("Fel"/"Le"/"Balra"/"Jobbra").</summary>
+    public event Action<string>? SwipeGestureDetected;
+
+    /// <summary>A telefon Vissza gombjának (fizikai vagy szoftveres navigációs sáv)
+    /// megnyomását jelzi.</summary>
+    public event Action? BackButtonDetected;
+
+    public bool IsDeviceRecording => _deviceInputProcess is not null;
+
+    private Process? _deviceInputProcess;
+    private CancellationTokenSource? _deviceInputCts;
+    private int _touchMaxX = -1;
+    private int _touchMaxY = -1;
+    private int _deviceScreenWidth;
+    private int _deviceScreenHeight;
+    private int _rawX = -1;
+    private int _rawY = -1;
+    private bool _touchIsDown;
+    private int _touchDownRawX;
+    private int _touchDownRawY;
+    private DateTime _touchDownTime;
+
+    /// <summary>Elindítja a telefon-natív bemenet figyelését. Először kalibrál (lekéri a
+    /// képernyő felbontását és a touch-szenzor nyers koordináta-tartományát), majd
+    /// elindít egy háttér-folyamatot ("adb shell getevent -lt"), aminek a kimenetét
+    /// folyamatosan olvassuk és értelmezzük.</summary>
+    public async Task StartDeviceInputRecordingAsync(CancellationToken cancellationToken = default)
+    {
+        if (_deviceInputProcess is not null)
+            return;
+
+        var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+
+        var (width, height) = await ResolveDeviceScreenSizeAsync(adbPath, cancellationToken);
+        _deviceScreenWidth = width;
+        _deviceScreenHeight = height;
+
+        await CalibrateTouchRangeAsync(adbPath, cancellationToken);
+
+        _deviceInputCts = new CancellationTokenSource();
+        var token = _deviceInputCts.Token;
+
+        _deviceInputProcess = Process.Start(new ProcessStartInfo
+        {
+            FileName = adbPath,
+            Arguments = "shell getevent -lt",
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        }) ?? throw new InvalidOperationException("Nem sikerült elindítani az 'adb shell getevent' folyamatot.");
+
+        _ = Task.Run(() => ReadDeviceInputLoop(_deviceInputProcess, token), CancellationToken.None);
+    }
+
+    /// <summary>Leállítja a telefon-natív bemenet figyelését — a háttér-folyamat és az
+    /// olvasó szál leáll.</summary>
+    public void StopDeviceInputRecording()
+    {
+        _deviceInputCts?.Cancel();
+
+        try
+        {
+            if (_deviceInputProcess is { HasExited: false })
+                _deviceInputProcess.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // Ha már időközben magától leállt volna, nem gond.
+        }
+
+        _deviceInputProcess?.Dispose();
+        _deviceInputProcess = null;
+        _touchIsDown = false;
+        _awaitingDownPosition = false;
+        _deviceInputCts = null;
+        _rawX = -1;
+        _rawY = -1;
+    }
+
+    /// <summary>"adb shell getevent -p" kimenetéből olvassa ki a touch-szenzor nyers
+    /// koordináta-tartományát (ABS_MT_POSITION_X/Y "max" értéke) — enélkül a nyers
+    /// koordinátákat nem tudnánk helyesen relatív (0..1) pozícióvá alakítani. Ha ez nem
+    /// sikerülne (pl. eltérő getevent-kimenet formátum az adott gyártónál), -1 marad,
+    /// és a képernyő pixel-felbontására esünk vissza tartalék gyanánt (sok eszközön a
+    /// nyers touch-tartomány egyébként is megegyezik a pixel-felbontással).</summary>
+    private async Task CalibrateTouchRangeAsync(string adbPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var output = await RunAdbTextAsync(adbPath, "shell getevent -p", cancellationToken);
+            _touchMaxX = ExtractAbsMax(output, "ABS_MT_POSITION_X");
+            _touchMaxY = ExtractAbsMax(output, "ABS_MT_POSITION_Y");
+        }
+        catch
+        {
+            _touchMaxX = -1;
+            _touchMaxY = -1;
+        }
+    }
+
+    private static int ExtractAbsMax(string geteventPropOutput, string axisName)
+    {
+        var idx = geteventPropOutput.IndexOf(axisName, StringComparison.Ordinal);
+        if (idx < 0)
+            return -1;
+
+        var windowLength = Math.Min(200, geteventPropOutput.Length - idx);
+        var window = geteventPropOutput.Substring(idx, windowLength);
+        var match = System.Text.RegularExpressions.Regex.Match(window, @"max\s+(\d+)");
+        return match.Success ? int.Parse(match.Groups[1].Value) : -1;
+    }
+
+    /// <summary>A háttérszálon fut, amíg a felvétel aktív — soronként olvassa a
+    /// "getevent -lt" kimenetét, és minden sort a ProcessGeteventLine-nak ad tovább.</summary>
+    private void ReadDeviceInputLoop(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string? line;
+            while (!cancellationToken.IsCancellationRequested && (line = process.StandardOutput.ReadLine()) is not null)
+            {
+                try { ProcessGeteventLine(line); }
+                catch { /* egyetlen sor hibája ne szakítsa meg a teljes olvasást */ }
+            }
+        }
+        catch
+        {
+            // A folyamat leállításakor (StopDeviceInputRecording -> Kill) a
+            // StandardOutput.ReadLine() dobhat egy kivételt — ez normális, nem hiba.
+        }
+    }
+
+    private static int ParseHexValue(string line)
+    {
+        var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var last = parts.Length > 0 ? parts[^1] : "";
+        return int.TryParse(last, System.Globalization.NumberStyles.HexNumber, null, out var value) ? value : -1;
+    }
+
+    /// <summary>Egyetlen "getevent -lt" kimeneti sort értelmez — koordináta-frissítés,
+    /// érintés kezdete/vége, vagy Vissza gomb megnyomása. Mind a "protocol A"
+    /// (BTN_TOUCH DOWN/UP), mind a "protocol B" (ABS_MT_TRACKING_ID) jelzésmódot
+    /// figyeljük, hogy minél több eszköztípust lefedjünk — lásd a szakasz elején lévő
+    /// KORLÁTOK megjegyzést.
+    ///
+    /// FONTOS: az érintés KEZDŐ POZÍCIÓJÁT NEM azonnal a BTN_TOUCH DOWN/ABS_MT_TRACKING_ID
+    /// sornál rögzítjük — az esemény-csomagon belül ez a jelzés néha MEGELŐZI a hozzá
+    /// tartozó ABS_MT_POSITION_X/Y sorokat, ami azt jelentené, hogy a rögzített
+    /// "kezdőpont" még az ELŐZŐ érintés elavult koordinátája lenne. Ehelyett megvárjuk a
+    /// SYN_REPORT-ot (ami egy esemény-csomag LEZÁRÁSÁT jelzi) — csak akkor rögzítjük a
+    /// kezdőpontot, amikor már biztosan friss X/Y érkezett ehhez az érintéshez. Enélkül
+    /// egy sima koppintás hamisan Húzásnak tűnhetett (mert a hibás kezdőpont és a
+    /// tényleges végpont közt nagy volt a "látszólagos" távolság), és a rossz koordináta
+    /// miatt "nem található elem" hibát is okozhatott.</summary>
+    private void ProcessGeteventLine(string line)
+    {
+        if (line.Contains("ABS_MT_POSITION_X"))
+        {
+            _rawX = ParseHexValue(line);
+            return;
+        }
+
+        if (line.Contains("ABS_MT_POSITION_Y"))
+        {
+            _rawY = ParseHexValue(line);
+            return;
+        }
+
+        if (line.Contains("BTN_TOUCH") && line.Contains("DOWN") && !_touchIsDown)
+        {
+            BeginTouch();
+            return;
+        }
+
+        if (line.Contains("ABS_MT_TRACKING_ID") && !line.Contains("ffffffff") && !_touchIsDown)
+        {
+            BeginTouch();
+            return;
+        }
+
+        if (_touchIsDown && ((line.Contains("BTN_TOUCH") && line.Contains("UP"))
+            || (line.Contains("ABS_MT_TRACKING_ID") && line.Contains("ffffffff"))))
+        {
+            EndTouch();
+            return;
+        }
+
+        if (line.Contains("SYN_REPORT"))
+        {
+            if (_awaitingDownPosition && _rawX >= 0 && _rawY >= 0)
+            {
+                _touchDownRawX = _rawX;
+                _touchDownRawY = _rawY;
+                _awaitingDownPosition = false;
+            }
+            return;
+        }
+
+        if (line.Contains("KEY_BACK") && line.Contains("DOWN"))
+        {
+            BackButtonDetected?.Invoke();
+        }
+    }
+
+    /// <summary>Igaz az érintés kezdete és az azt LEZÁRÓ SYN_REPORT között — eddig nem
+    /// tudjuk biztosan, hogy a _rawX/_rawY már friss-e ehhez az érintéshez, lásd
+    /// ProcessGeteventLine doksi.</summary>
+    private bool _awaitingDownPosition;
+
+    private void BeginTouch()
+    {
+        _touchIsDown = true;
+        _touchDownTime = DateTime.UtcNow;
+        _awaitingDownPosition = true;
+    }
+
+    /// <summary>Az érintés végén (felengedéskor) dönti el, hogy húzás (Swipe) vagy
+    /// koppintás/hosszan-nyomás történt-e — az elmozdulás és az eltelt idő alapján,
+    /// ugyanazzal az elvvel, mint a Desktop driver dupla kattintás-/drag&amp;drop-
+    /// felismerése: relatív küszöb (a touch-tartomány kb. 6%-a) dönt húzás/koppintás
+    /// között, 500ms az időbeli küszöb koppintás/hosszan-nyomás között.</summary>
+    private void EndTouch()
+    {
+        _touchIsDown = false;
+
+        // Ha idáig sosem érkezett SYN_REPORT megerősítő kezdőpont (lásd
+        // ProcessGeteventLine doksi) — pl. mert az érintés annyira rövid volt, hogy nem
+        // volt köztes esemény-csomag —, nem tudunk megbízható elmozdulást számolni.
+        // Inkább kihagyjuk a gesztust, mint hogy egy hibás (elavult) kezdőpont alapján
+        // tévesen Húzásnak érzékeljük, vagy rossz helyen keressünk elemet.
+        if (_awaitingDownPosition)
+            return;
+
+        if (_rawX < 0 || _rawY < 0 || _touchDownRawX < 0 || _touchDownRawY < 0)
+            return;
+
+        var maxX = _touchMaxX > 0 ? _touchMaxX : _deviceScreenWidth;
+        var maxY = _touchMaxY > 0 ? _touchMaxY : _deviceScreenHeight;
+        if (maxX <= 0 || maxY <= 0)
+            return;
+
+        var downRelX = Math.Clamp((double)_touchDownRawX / maxX, 0, 1);
+        var downRelY = Math.Clamp((double)_touchDownRawY / maxY, 0, 1);
+        var upRelX = Math.Clamp((double)_rawX / maxX, 0, 1);
+        var upRelY = Math.Clamp((double)_rawY / maxY, 0, 1);
+
+        var dx = upRelX - downRelX;
+        var dy = upRelY - downRelY;
+        var elapsedMs = (DateTime.UtcNow - _touchDownTime).TotalMilliseconds;
+
+        // A húzás felismeréséhez MOSTANTÓL távolság ÉS időtartam EGYÜTT kell — egy sima
+        // (akár gyors, akár enyhén "remegő") koppintásnál is lehet néhány százaléknyi
+        // látszólagos elmozdulás (érintés-érzékelő zaj, ujj apró elcsúszása), DE ez
+        // szinte mindig NAGYON GYORSAN (jellemzően <120ms) történik — egy VALÓDI húzás
+        // ennél hosszabb ideig tart, hiszen a felhasználó ténylegesen mozgatja az ujját
+        // egy nagyobb távon. A küszöböt is megemeltem 6%-ról 15%-ra, hogy egy tipikus
+        // (kisméretű) billentyűzet-gomb-kattintásnál keletkező zaj se váltson ki hamis
+        // húzás-érzékelést.
+        const double swipeDistanceThreshold = 0.15;
+        const double swipeMinDurationMs = 120;
+        var distanceExceeded = Math.Abs(dx) > swipeDistanceThreshold || Math.Abs(dy) > swipeDistanceThreshold;
+
+        if (distanceExceeded && elapsedMs > swipeMinDurationMs)
+        {
+            var direction = Math.Abs(dx) > Math.Abs(dy)
+                ? (dx > 0 ? "Jobbra" : "Balra")
+                : (dy > 0 ? "Le" : "Fel");
+
+            SwipeGestureDetected?.Invoke(direction);
+            return;
+        }
+
+        var isLongPress = elapsedMs > 500;
+        TapGestureDetected?.Invoke(downRelX, downRelY, isLongPress);
+    }
+
+    /// <summary>Egy MÁR RÖGZÍTETT lokátorra újra rálekérdez, és visszaadja az elem
+    /// AKTUÁLIS szövegét — a Felvevő mód ezzel ellenőrzi, változott-e egy korábban
+    /// megérintett szövegmező tartalma (a telefon saját billentyűzetén gépelve), mielőtt
+    /// a következő gesztust feldolgozná. Csak AKTÍV Appium-session esetén működik —
+    /// enélkül (csak adb-vel csatlakoztatva) null-t ad vissza, jelezve, hogy nem
+    /// állapítható meg a szövegváltozás.</summary>
+    public async Task<string?> TryReadElementTextAsync(string locator, LocatorType type, int elementIndex, CancellationToken cancellationToken = default)
+    {
+        if (_driver is null)
+            return null;
+
+        try
+        {
+            return await Task.Run(() =>
+            {
+                // IWebDriver-ként hívjuk (nem közvetlenül AndroidDriver-ként) — ugyanaz
+                // az ok, mint a meglévő FindElement metódusban: az AndroidDriver saját,
+                // Appium-specifikus FindElements-túlterhelése ReadOnlyCollection<AppiumElement>-et
+                // ad vissza, ami NEM illik a FilterToDominantPackage szignatúrájához
+                // (ReadOnlyCollection<IWebElement>) — az IWebDriver interfészen keresztül
+                // hívva viszont a szabványos, IWebElement-alapú visszatérési típust kapjuk.
+                var webDriver = (IWebDriver)_driver!;
+                var matches = FilterToDominantPackage(webDriver.FindElements(ToBy(locator, type)));
+                return elementIndex < matches.Count ? matches[elementIndex].Text : null;
+            }, cancellationToken);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Ugyanaz, mint a TryReadElementTextAsync, csak KÖZVETLENÜL ADB-vel (nem
+    /// Appium-session-en keresztül) — LaunchApp/aktív session NÉLKÜL is működik, mert
+    /// egy friss "adb shell uiautomator dump"-ot készít, és abban keresi meg a megadott
+    /// lokátorral egyező elemet (ugyanazzal a "domináns package" szűréssel és 1-alapú
+    /// indexeléssel, mint a GetElementAtRelativePointViaAdbAsync/BuildElementInfo). Ez
+    /// teszi lehetővé, hogy a Felvevő szövegfelismerése TISZTÁN a tükrözéssel/
+    /// csatlakoztatott eszközzel is működjön, LaunchApp lépés futtatása nélkül.</summary>
+    public async Task<string?> TryReadElementTextViaAdbAsync(string locator, LocatorType type, int elementIndex, CancellationToken cancellationToken = default)
+    {
+        const string deviceDumpPath = "/sdcard/at_studio_textread_dump.xml";
+        string? adbPath = null;
+
+        try
+        {
+            adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+
+            await RunAdbAsync(adbPath, $"shell uiautomator dump {deviceDumpPath}", cancellationToken);
+
+            var localTempPath = Path.Combine(Path.GetTempPath(), "at-studio-textread-dump.xml");
+            await RunAdbAsync(adbPath, $"pull {deviceDumpPath} \"{localTempPath}\"", cancellationToken);
+
+            if (!File.Exists(localTempPath))
+                return null;
+
+            var xml = await File.ReadAllTextAsync(localTempPath, cancellationToken);
+            try { File.Delete(localTempPath); } catch { /* ignore */ }
+
+            var doc = ParseHierarchy(xml);
+            var allElements = doc.Descendants().ToList();
+
+            System.Collections.Generic.List<System.Xml.Linq.XElement> rawMatches;
+
+            if (type == LocatorType.XPath)
+            {
+                // Az Appium-szerű (class-névvel átnevezett) hierarchián értékeljük ki az XPath-ot.
+                rawMatches = System.Xml.XPath.Extensions.XPathSelectElements(doc, locator).ToList();
+            }
+            else
+            {
+                var attributeName = type switch
+                {
+                    LocatorType.Id => "resource-id",
+                    LocatorType.AccessibilityId => "content-desc",
+                    LocatorType.ClassName => "class",
+                    LocatorType.Name => "text",
+                    _ => "resource-id"
+                };
+
+                rawMatches = allElements.Where(e => e.Attribute(attributeName)?.Value == locator).ToList();
+            }
+
+            var scopedMatches = FilterToDominantPackage(rawMatches, e => e.Attribute("package")?.Value);
+
+            return elementIndex < scopedMatches.Count ? scopedMatches[elementIndex].Attribute("text")?.Value : null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (adbPath is not null)
+            {
+                try { await RunAdbAsync(adbPath, $"shell rm {deviceDumpPath}", cancellationToken); }
+                catch { /* ignore */ }
+            }
+        }
+    }
+
     private Task RunOnDriver(Action<AndroidDriver> action, CancellationToken cancellationToken)
     {
         EnsureSessionActive();
@@ -953,13 +1775,16 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         LocatorType.Id => By.Id(locator),
         LocatorType.XPath => By.XPath(locator),
         LocatorType.ClassName => By.XPath($"//{locator}"),
-        LocatorType.Name => By.Name(locator),
+        // Androidon nincs "name" attribútum — a Name lokátor a megjelenített szövegre ("text")
+        // keres, ugyanúgy, mint a Windowsnál a Name a látható felirat. Az Elemkereső is ezt adja.
+        LocatorType.Name => By.XPath($"//*[@text={XPathLiteral(locator)}]"),
         LocatorType.AccessibilityId => OpenQA.Selenium.Appium.MobileBy.AccessibilityId(locator),
         _ => throw new NotSupportedException($"'{type}' lokátor-típus nem támogatott mobil automatizálásnál (Id, XPath, ClassName, Name, AccessibilityId közül választhatsz).")
     };
 
     public void Dispose()
     {
+        StopDeviceInputRecording();
         try { _driver?.Quit(); } catch { /* ignore */ }
         _driver?.Dispose();
         _appiumService?.Dispose();

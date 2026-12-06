@@ -224,6 +224,10 @@ public sealed class TestExecutionService : ITestExecutionService
                 break;
 
             case AutomationTarget.Android:
+                // A Beállításokból frissen olvassuk (nem a ViewModel induláskori másolatából),
+                // hogy egy utólag módosított SDK-útvonal / feloldó PIN is érvényesüljön.
+                _mobileDriver.SdkRootOverride = _settingsService.Current.AndroidSdkRoot;
+                _mobileDriver.UnlockPin = _settingsService.Current.PhoneUnlockPin;
                 await _mobileDriver.StartAsync();
                 break;
         }

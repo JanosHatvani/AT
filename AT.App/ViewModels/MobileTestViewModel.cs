@@ -34,6 +34,21 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private readonly IAndroidSdkInstallerService _androidSdkInstallerService;
 
     /// <summary>
+    /// Amíg egy szövegmezőt figyelünk (_pendingTypingTarget), a billentyűzet-zónában
+    /// (a képernyő alsó ~45%-a) történő koppintásokat kiszűrjük — DE a szoftveres
+    /// billentyűzet "Kész/Tovább/Küldés" (Return/Submit) gombja IS ebben a zónában van,
+    /// és ennek megnyomását nem tudjuk közvetlenül, megbízhatóan érzékelni (az Android
+    /// IME-rétegében történik, nem a nyers érintés-eseményekben). Ehelyett minden
+    /// kiszűrt billentyűzet-koppintásnál ÚJRAINDÍTJUK ezt az időzítőt — ha egy rövid
+    /// ideig (lásd TypingFlushDebounceDelay) nem érkezik újabb billentyűzet-koppintás,
+    /// feltételezzük, hogy a felhasználó végzett a gépeléssel (akár Return-nel/"Kész"
+    /// gombbal zárta le, akár csak szünetet tartott), és AUTOMATIKUSAN lezárjuk a mezőt.
+    /// </summary>
+    private readonly DispatcherTimer _typingFlushDebounceTimer;
+
+    private static readonly TimeSpan TypingFlushDebounceDelay = TimeSpan.FromMilliseconds(800);
+
+    /// <summary>
     /// Igaz, ha nincs telepített/beállított Android SDK — a nézet ekkor egy
     /// figyelmeztető sávot mutat, és a Futtatás/Mentés/Ütemezés gombok inaktívak
     /// maradnak (lásd CanRun()). A MainViewModel navigáláskor (RefreshAndroidSdkStatusCommand)
@@ -345,12 +360,23 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         _deviceStatusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _deviceStatusTimer.Tick += async (_, _) => await RefreshDeviceStatusAsync();
 
+        // Egyszeri lefutású (Stop() hívjuk azonnal a Tick elején) — minden
+        // billentyűzet-koppintásnál újraindítjuk (lásd OnDeviceTapGestureDetected),
+        // hogy csak akkor süljön el, ha VALÓBAN elcsendesedett a gépelés.
+        _typingFlushDebounceTimer = new DispatcherTimer { Interval = TypingFlushDebounceDelay };
+        _typingFlushDebounceTimer.Tick += async (_, _) =>
+        {
+            _typingFlushDebounceTimer.Stop();
+            await FlushPendingTypingTargetAsync();
+        };
+
         var defaults = settingsService.Current;
         _defaultTimeoutSeconds = defaults.DefaultTimeoutSeconds;
         _defaultAvdName = defaults.DefaultAvdName;
         _defaultApkPath = defaults.DefaultApkPath;
         NewTimeoutSeconds = _defaultTimeoutSeconds;
         _driver.SdkRootOverride = defaults.AndroidSdkRoot;
+        _driver.UnlockPin = defaults.PhoneUnlockPin;
 
         LoadAvailableCategories();
         RefreshAndroidSdkStatus();
@@ -757,6 +783,9 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             return;
         }
 
+        // Frissen olvassuk a Beállításokból, hogy egy utólag módosított PIN is érvényesüljön.
+        _driver.UnlockPin = _settingsService.Current.PhoneUnlockPin;
+
         IsRunning = true;
 
         _schedulerService.SetModuleBusy(AutomationTarget.Android, true);
@@ -899,7 +928,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         finally
         {
             IsRunning = false;
-            
+
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);
@@ -1140,13 +1169,26 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         if ((!IsPicking && !IsRecording) || relativeX is < 0 or > 1 || relativeY is < 0 or > 1)
             return;
 
+        // Ha épp egy szövegmezőt figyelünk (a felhasználó gépel), ezt még a tényleges
+        // elem-feloldás ELŐTT megjegyezzük — ha a lentebbi keresés nem talál semmit
+        // (mert ez valójában a képernyő-billentyűzet egy gombja volt, ami nem része az
+        // app UI-fájának), NEM mutatunk figyelmeztetést, csendben kihagyjuk.
+        var hadPendingTypingTarget = IsRecording && _pendingTypingTarget is not null;
+
+        // A KÖVETKEZŐ gesztus feldolgozása ELŐTT lezárjuk az esetleges előző, figyelt
+        // szövegmezőt — lásd FlushPendingTypingTargetAsync doksi.
+        if (IsRecording)
+            await FlushPendingTypingTargetAsync();
+
         var info = _driver.IsRunning
             ? await _driver.GetElementAtRelativePointAsync(relativeX, relativeY)
             : await _driver.GetElementAtRelativePointViaAdbAsync(relativeX, relativeY);
 
         if (info is null)
         {
-            _notificationService.Show("Nem található elem ezen a ponton.", NotificationType.Warning);
+            if (!hadPendingTypingTarget)
+                _notificationService.Show("Nem található elem ezen a ponton.", NotificationType.Warning);
+
             if (IsPicking)
             {
                 InspectorCandidates.Clear();
@@ -1165,7 +1207,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         AddInspectorCandidate(LocatorType.Id, "resource-id", info.ResourceId, info.ResourceIdMatchIndex, info.ResourceIdMatchCount);
         AddInspectorCandidate(LocatorType.AccessibilityId, "content-desc", info.ContentDesc, info.ContentDescMatchIndex, info.ContentDescMatchCount);
+        AddInspectorCandidate(LocatorType.Name, "name (megjelenített szöveg)", info.Text, info.TextMatchIndex, info.TextMatchCount);
         AddInspectorCandidate(LocatorType.ClassName, "class", info.ClassName, info.ClassNameMatchIndex, info.ClassNameMatchCount);
+        AddInspectorCandidate(LocatorType.XPath, "XPath (attribútum-alapú)", info.XPath);
+        AddInspectorCandidate(LocatorType.XPath, "XPath (abszolút útvonal)", info.AbsoluteXPath);
 
         OnPropertyChanged(nameof(HasInspectorResult));
 
@@ -1177,7 +1222,13 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     /// "LongPress" TestStep-et (az action paraméter alapján), és hozzáadja a listához —
     /// ugyanazt a prioritási sorrendet követi, mint amit a felhasználó kézzel is
     /// választana a jelöltek közül (content-desc > resource-id > class), csak
-    /// automatikusan, a legjobb elérhető lokátort választva.</summary>
+    /// automatikusan, a legjobb elérhető lokátort választva. KIVÉTEL: ha az elem egy
+    /// szövegbeviteli mező (EditText) ÉS ez sima koppintás (nem hosszan nyomás), NEM
+    /// rögzítünk Click-et — ehelyett elkezdjük FIGYELNI ezt a mezőt (lásd
+    /// _pendingTypingTarget), hogy a rákövetkező, akár a TELEFON SAJÁT billentyűzetén
+    /// történő gépelést automatikusan SendKeys/Clear lépésként rögzítsük, amint a
+    /// felhasználó elhagyja a mezőt (a következő gesztus előtt, lásd
+    /// FlushPendingTypingTargetAsync).</summary>
     private void AddRecordedClickStep(MobileElementInfo info, MobileStepAction action = MobileStepAction.Click)
     {
         string locator;
@@ -1212,6 +1263,22 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         _lastRecordedLocatorType = locatorType;
         _lastRecordedElementIndex = elementIndex;
 
+        var isTextInput = (info.ClassName ?? "").Contains("EditText", StringComparison.OrdinalIgnoreCase);
+
+        if (isTextInput && action == MobileStepAction.Click)
+        {
+            _pendingTypingTarget = (locator, locatorType, elementIndex);
+            _pendingTypingInitialText = info.Text ?? "";
+
+            // A szövegfelismerés session-nel ÉS session nélkül (tisztán ADB-vel) is
+            // működik (lásd FlushPendingTypingTargetAsync), ezért itt nincs szükség
+            // külön figyelmeztetésre — mindkét esetben ugyanaz az útmutató érvényes.
+            _notificationService.Show(
+                $"Szövegmező kijelölve → {locator} — gépelj a telefonon (vagy a felvétel-panel mezőjébe), a szöveg automatikusan rögzül, amint máshova koppintasz.",
+                NotificationType.Info);
+            return;
+        }
+
         var actionLabel = action == MobileStepAction.LongPress ? "Hosszan nyomás" : "Kattintás";
 
         var step = new TestStep
@@ -1229,6 +1296,87 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         Steps.Add(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: {actionLabel} → {locator}", NotificationType.Success);
+    }
+
+    /// <summary>Az a szövegmező (lokátor), amit legutóbb megérintettünk, és aminek a
+    /// tartalmát FIGYELJÜK — a következő gesztus (újabb koppintás, húzás, Vissza gomb)
+    /// előtt ellenőrizzük, változott-e a tartalma, és ha igen, automatikusan SendKeys
+    /// (nem üres végeredmény) vagy Clear (üres végeredmény) lépést rögzítünk. Null, ha
+    /// épp nincs figyelt mező.</summary>
+    private (string Locator, LocatorType Type, int? ElementIndex)? _pendingTypingTarget;
+    private string _pendingTypingInitialText = "";
+
+    /// <summary>Ha van figyelt szövegmező (lásd _pendingTypingTarget), újra lekérdezi az
+    /// AKTUÁLIS szövegét — aktív Appium-session esetén a driveren keresztül, session
+    /// NÉLKÜL (tisztán tükrözés/csatlakoztatott eszköz esetén) pedig KÖZVETLENÜL ADB-vel
+    /// (TryReadElementTextViaAdbAsync), így a szövegfelismerés LaunchApp nélkül is
+    /// működik. Ha a szöveg eltér attól, amit a mező tartalmazott, amikor rákoppintottunk,
+    /// automatikusan SendKeys vagy Clear lépést rögzít. Ezt a KÖVETKEZŐ gesztus
+    /// feldolgozása ELŐTT kell meghívni (koppintás, húzás, Vissza).</summary>
+    private async Task FlushPendingTypingTargetAsync()
+    {
+        if (_pendingTypingTarget is null)
+            return;
+
+        var (locator, locatorType, elementIndex) = _pendingTypingTarget.Value;
+        var initialText = _pendingTypingInitialText;
+        _pendingTypingTarget = null;
+        _pendingTypingInitialText = "";
+
+        string? currentText;
+        try
+        {
+            var zeroBasedIndex = Math.Max(0, (elementIndex ?? 1) - 1);
+            currentText = _driver.IsRunning
+                ? await _driver.TryReadElementTextAsync(locator, locatorType, zeroBasedIndex)
+                : await _driver.TryReadElementTextViaAdbAsync(locator, locatorType, zeroBasedIndex);
+        }
+        catch
+        {
+            currentText = null;
+        }
+
+        // Null = nem sikerült lekérdezni (pl. az eszköz időközben lecsatlakozott) —
+        // ilyenkor csendben nem rögzítünk semmit, mert nem tudjuk megbízhatóan
+        // megállapítani a változást. Ha a szöveg NEM változott, szintén nincs mit rögzíteni.
+        if (currentText is null || currentText == initialText)
+            return;
+
+        TestStep step;
+        if (string.IsNullOrEmpty(currentText))
+        {
+            step = new TestStep
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = $"Mező kiürítése → {locator}",
+                Target = AutomationTarget.Android,
+                Action = MobileStepAction.Clear.ToString(),
+                Locator = locator,
+                LocatorType = locatorType,
+                ElementIndex = elementIndex,
+                TimeoutSeconds = _defaultTimeoutSeconds,
+                Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
+            };
+        }
+        else
+        {
+            step = new TestStep
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Name = $"Szöveg beírása → {locator} → {currentText}",
+                Target = AutomationTarget.Android,
+                Action = MobileStepAction.SendKeys.ToString(),
+                Locator = locator,
+                LocatorType = locatorType,
+                ElementIndex = elementIndex,
+                Value = currentText,
+                TimeoutSeconds = _defaultTimeoutSeconds,
+                Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
+            };
+        }
+
+        Steps.Add(new TestStepRow { Step = step });
+        _notificationService.Show($"Rögzítve: {step.Name}", NotificationType.Success);
     }
 
     /// <summary>Felvevő módban az utolsó rögzített kattintás lokátorát tároljuk el, hogy
@@ -1275,18 +1423,25 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         Steps.Add(new TestStepRow { Step = step });
         RecordingTextInput = "";
+
+        // Ha épp ugyanezt a mezőt figyeltük automatikus felismerésre, azt itt
+        // leállítjuk — a kézi rögzítés érvényesüljön, ne duplázódjon egy automatikus
+        // SendKeys/Clear lépéssel a következő gesztusnál.
+        if (_pendingTypingTarget?.Locator == _lastRecordedLocator)
+            _pendingTypingTarget = null;
     }
 
     /// <summary>Felvevő módban egy húzó-gesztust (az élő kijelzőn kattintva-húzva-
-    /// elengedve végzett mozdulatot) Swipe lépésként rögzít — a code-behind
-    /// (MobileScreenMirrorWindow/MobileTestView) hívja, ha a le- és felengedés közötti
-    /// elmozdulás meghaladja a húzási küszöböt (különben sima koppintásnak/hosszan
-    /// nyomásnak számít, lásd CaptureElementAtAsync). A direction a MobileStepAction.Swipe
-    /// futtatáskori Value-jának megfelelő magyar irány-szó ("Fel"/"Le"/"Balra"/"Jobbra").</summary>
-    public void AddRecordedSwipeStep(string direction)
+    /// elengedve végzett mozdulatot, VAGY a telefonon ténylegesen végzett húzást — lásd
+    /// MobileAutomationDriver.SwipeGestureDetected) Swipe lépésként rögzít. A direction a
+    /// MobileStepAction.Swipe futtatáskori Value-jának megfelelő magyar irány-szó
+    /// ("Fel"/"Le"/"Balra"/"Jobbra").</summary>
+    public async Task AddRecordedSwipeStep(string direction)
     {
         if (!IsRecording)
             return;
+
+        await FlushPendingTypingTargetAsync();
 
         var step = new TestStep
         {
@@ -1301,6 +1456,33 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         Steps.Add(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: Húzás → {direction}", NotificationType.Success);
+    }
+
+    /// <summary>Felvevő módban a telefon Vissza gombjának megnyomását (lásd
+    /// MobileAutomationDriver.BackButtonDetected) "Vissza gomb" (PressBack) lépésként
+    /// rögzíti. FONTOS: ehhez a MobileStepAction enumban léteznie kell egy "PressBack"
+    /// értéknek, és a MobileAutomationDriver.ExecuteStepCore-ban egy hozzá tartozó
+    /// case-nek (driver.PressKeyCode(4)) — ha ez az enum-érték még nem létezik nálad,
+    /// fel kell venned.</summary>
+    public async Task AddRecordedBackStepAsync()
+    {
+        if (!IsRecording)
+            return;
+
+        await FlushPendingTypingTargetAsync();
+
+        var step = new TestStep
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Name = "Vissza gomb",
+            Target = AutomationTarget.Android,
+            Action = MobileStepAction.PressBack.ToString(),
+            TimeoutSeconds = _defaultTimeoutSeconds,
+            Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
+        };
+
+        Steps.Add(new TestStepRow { Step = step });
+        _notificationService.Show("Rögzítve: Vissza gomb.", NotificationType.Success);
     }
 
     /// <summary>Felvevő módban egy "Mező kiürítése" (Clear) lépést rögzít az UTOLJÁRA
@@ -1331,13 +1513,21 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         Steps.Add(new TestStepRow { Step = step });
         _notificationService.Show("Rögzítve: Mező kiürítése.", NotificationType.Success);
+
+        if (_pendingTypingTarget?.Locator == _lastRecordedLocator)
+            _pendingTypingTarget = null;
     }
 
     /// <summary>
-    /// Felvevő mód be-/kikapcsolása. Bekapcsoláskor — ha még nincs aktív session vagy
-    /// csatlakoztatott eszköz — figyelmezteti a felhasználót, hogy előbb fusson le egy
-    /// LaunchApp lépés. Automatikusan elindítja az élő kijelző tükrözését is (ha még
-    /// nem aktív), mert a felvétel MAGÁN az élő kijelzőn történő kattintásokra épül.
+    /// Felvevő mód be-/kikapcsolása. Bekapcsoláskor, ha még nincs aktív session, NEM kér
+    /// LaunchApp-ot — ehelyett automatikusan CSATLAKOZIK ahhoz az alkalmazáshoz, ami épp
+    /// előtérben fut a telefonon (MobileAutomationDriver.AttachToRunningAppAsync) — a
+    /// felhasználó KÉZZEL, közvetlenül a telefonon nyitja meg, amit tesztelni szeretne,
+    /// mi csak "belecsatlakozunk". Automatikusan elindítja az élő kijelző tükrözését is
+    /// (ha még nem aktív), ÉS a telefon-natív bemenet figyelését
+    /// (StartDeviceInputRecordingAsync) — ez utóbbi a TÉNYLEGES, telefonon végzett
+    /// érintéseket/gombnyomásokat rögzíti, NEM az élő kijelző képére kattintást a PC
+    /// egerével (bár az utóbbi is tovább működik, ha valaki mégis úgy szeretné használni).
     /// </summary>
     [RelayCommand]
     private async Task ToggleRecording()
@@ -1345,19 +1535,47 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         if (IsRecording)
         {
             IsRecording = false;
+            _typingFlushDebounceTimer.Stop();
+            _driver.TapGestureDetected -= OnDeviceTapGestureDetected;
+            _driver.SwipeGestureDetected -= OnDeviceSwipeGestureDetected;
+            _driver.BackButtonDetected -= OnDeviceBackButtonDetected;
+            _driver.StopDeviceInputRecording();
             _lastRecordedLocator = null;
+            _pendingTypingTarget = null;
             RecordingTextInput = "";
             _notificationService.Show("Felvétel leállítva.", NotificationType.Info);
             return;
         }
 
-        if (!_driver.IsRunning)
+        if (!IsDeviceConnected)
             await RefreshDeviceStatusAsync();
 
         if (!_driver.IsRunning && !IsDeviceConnected)
         {
-            _notificationService.Show("Nincs csatlakoztatott eszköz és nincs aktív session sem — előbb futtass egy 'LaunchApp' lépést, vagy csatlakoztass egy telefont.", NotificationType.Warning);
+            _notificationService.Show("Nincs csatlakoztatott eszköz — csatlakoztass egy telefont USB-n.", NotificationType.Warning);
             return;
+        }
+
+        // Ha még nincs aktív Appium-session, CSATLAKOZUNK ahhoz, ami épp előtérben fut a
+        // telefonon — NEM indítunk/telepítünk semmit (LaunchApp-ot NEM kérünk). Ha ez a
+        // csatlakozás bármiért nem sikerülne (pl. a képernyő zárolva van, vagy egy
+        // rendszer-dialógus van elöl), a felvétel MÉG ÍGY IS elindul, csak a tisztán
+        // adb-alapú (kattintás/húzás/Vissza igen, automatikus szövegfelismerés nem) módon.
+        if (!_driver.IsRunning)
+        {
+            try
+            {
+                await _driver.StartAsync();
+                await _driver.AttachToRunningAppAsync();
+            }
+            catch (Exception ex)
+            {
+                _notificationService.Show(
+                    $"Nem sikerült csatlakozni a telefonon jelenleg futó alkalmazáshoz ({ex.Message}) — a felvétel " +
+                    "korlátozott (adb-alapú) módban indul: kattintás/húzás/Vissza gomb működik, de az automatikus " +
+                    "szövegfelismerés nem.",
+                    NotificationType.Warning);
+            }
         }
 
         IsRecording = true;
@@ -1368,13 +1586,87 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         if (!IsMirroring)
             await ToggleMirroring();
 
+        try
+        {
+            _driver.TapGestureDetected += OnDeviceTapGestureDetected;
+            _driver.SwipeGestureDetected += OnDeviceSwipeGestureDetected;
+            _driver.BackButtonDetected += OnDeviceBackButtonDetected;
+            await _driver.StartDeviceInputRecordingAsync();
+        }
+        catch (Exception ex)
+        {
+            _driver.TapGestureDetected -= OnDeviceTapGestureDetected;
+            _driver.SwipeGestureDetected -= OnDeviceSwipeGestureDetected;
+            _driver.BackButtonDetected -= OnDeviceBackButtonDetected;
+            _notificationService.Show(
+                $"A telefon-natív bemenet figyelése nem indult el ({ex.Message}) — az élő kijelző képére kattintva PC-egérrel továbbra is tudsz rögzíteni.",
+                NotificationType.Warning);
+        }
+
         _notificationService.Show(
-            "Felvétel elindult — kattints az élő kijelzőn a kívánt elemekre (rövid kattintás), " +
-            "tartsd nyomva ~fél másodpercnél tovább a Hosszan nyomáshoz, vagy húzd el az egeret " +
-            "a Húzáshoz (Swipe). Szövegbeviteli mezőnél kattintás után írd be a szöveget a " +
-            "felvétel-panel mezőjébe, majd 'Szöveg rögzítése' vagy 'Mező kiürítése'.",
+            "Felvétel elindult — használd a TELEFONT normálisan: koppints, gépelj, nyomd meg a Vissza gombot. " +
+            "Minden koppintás/hosszan nyomás/húzás/Vissza automatikusan lépést ad hozzá, a begépelt szöveg is " +
+            "automatikusan rögzül, amint elhagyod a mezőt. (Az élő kijelző képére PC-egérrel kattintás is " +
+            "továbbra is működik, ha inkább azt használnád.)",
             NotificationType.Success);
     }
+
+    /// <summary>A driver TapGestureDetected eseménye — a HÁTTÉRSZÁLRÓL érkezik (a
+    /// getevent-olvasó szálról), ezért NEM szabad közvetlenül UI-elemet módosítani
+    /// belőle szinkron módon — de mivel a Steps ObservableCollection módosítása a
+    /// CommunityToolkit generálta property-kön/parancsokon keresztül történik, és a
+    /// WPF Dispatcher ezt a legtöbb esetben tolerálja async Task-okból, itt egyszerű
+    /// fire-and-forget hívással oldjuk meg; ha ütközést tapasztalnál (pl. "the calling
+    /// thread cannot access this object"), szólj, és Dispatcher.Invoke-ra váltjuk.
+    ///
+    /// FONTOS: amíg egy szövegmezőt figyelünk (_pendingTypingTarget — a felhasználó épp
+    /// GÉPEL a telefon saját billentyűzetén), a képernyő ALSÓ ~45%-ában történő
+    /// koppintásokat SZÁNDÉKOSAN KIHAGYJUK — a virtuális billentyűzet mindig a képernyő
+    /// alján jelenik meg, tehát ezek szinte biztosan billentyű-lenyomások, NEM valódi
+    /// alkalmazás-elemre koppintások. A billentyűzet gombjai nem részei az app saját
+    /// UI-fájának, ezért minden egyes leütött billentyű "nem található elem" hibát
+    /// okozott volna enélkül a szűrés nélkül. Ez egy heurisztika (a billentyűzet
+    /// tényleges magassága eszközönként/alkalmazásonként eltérhet) — ha nálad rosszul
+    /// szűrne (pl. egy alsó pozíciójú mezőt is kihagyna), szólj, finomítjuk.</summary>
+    private void OnDeviceTapGestureDetected(double relativeX, double relativeY, bool isLongPress)
+    {
+        var hasPending = _pendingTypingTarget is not null;
+        var filtered = hasPending && !isLongPress && relativeY > 0.55;
+
+        if (filtered)
+        {
+            // Ez a koppintás (is) egy billentyűzet-gomb volt (akár egy betű, akár a
+            // "Kész/Tovább/Küldés" gomb — ezt nem tudjuk megkülönböztetni) — újraindítjuk
+            // az "elcsendesedés" időzítőt. A Dispatcher.InvokeAsync azért kell, mert ez
+            // az esemény a getevent-olvasó HÁTTÉRSZÁLRÓL érkezik, egy DispatcherTimer
+            // Start()-ját viszont csak a UI-szálról szabad hívni.
+            _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
+            {
+                _typingFlushDebounceTimer.Stop();
+                _typingFlushDebounceTimer.Start();
+            });
+            return;
+        }
+
+        if (hasPending)
+        {
+            // Egy VALÓDI (nem billentyűzet-zónás) koppintás történt — a debounce-
+            // időzítőre már nincs szükség, a lentebbi CaptureElementAtAsync úgyis
+            // azonnal lezárja a figyelt mezőt (FlushPendingTypingTargetAsync).
+            _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(() => _typingFlushDebounceTimer.Stop());
+        }
+
+        _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(
+            () => CaptureElementAtAsync(relativeX, relativeY, isLongPress));
+    }
+
+    private void OnDeviceSwipeGestureDetected(string direction)
+        => _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(
+            () => AddRecordedSwipeStep(direction));
+
+    private void OnDeviceBackButtonDetected()
+        => _ = System.Windows.Application.Current?.Dispatcher.InvokeAsync(
+            () => AddRecordedBackStepAsync());
 
     /// <summary>matchCount &gt; 1 esetén a Label-hez hozzáfűzi a "lokátor N. eleme (összesen M)"
     /// jelzést,

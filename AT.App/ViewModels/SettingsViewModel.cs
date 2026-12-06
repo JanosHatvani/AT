@@ -52,6 +52,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? defaultAvdName;
 
+    // A teszttelefon képernyőzárának PIN-kódja/jelszava — az ütemezett (felügyelet nélküli)
+    // futásnál ezzel oldja fel a zárolt telefont. Üresen hagyva csak a zár nélküli/húzós
+    // zárat tudja feloldani.
+    [ObservableProperty]
+    private string? phoneUnlockPin;
+
     [ObservableProperty]
     private string? defaultApkPath;
 
@@ -283,6 +289,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultBrowser = s.DefaultBrowser;
         DefaultTimeoutSeconds = s.DefaultTimeoutSeconds;
         DefaultAvdName = s.DefaultAvdName;
+        PhoneUnlockPin = s.PhoneUnlockPin;
         DefaultApkPath = s.DefaultApkPath;
         DefaultDesktopAppPath = s.DefaultDesktopAppPath;
         ScreenshotCaptureMode = s.ScreenshotCaptureMode;
@@ -364,6 +371,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.DefaultBrowser = DefaultBrowser;
         s.DefaultTimeoutSeconds = Math.Max(1, DefaultTimeoutSeconds);
         s.DefaultAvdName = NullIfEmpty(DefaultAvdName);
+        s.PhoneUnlockPin = NullIfEmpty(PhoneUnlockPin);
         s.DefaultApkPath = NullIfEmpty(DefaultApkPath);
         s.DefaultDesktopAppPath = NullIfEmpty(DefaultDesktopAppPath);
         s.ScreenshotCaptureMode = ScreenshotCaptureMode;
@@ -418,6 +426,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultBrowser = "Chrome";
         DefaultTimeoutSeconds = 10;
         DefaultAvdName = null;
+        PhoneUnlockPin = null;
         DefaultApkPath = null;
         DefaultDesktopAppPath = null;
         ScreenshotCaptureMode = ScreenshotCaptureMode.Never;

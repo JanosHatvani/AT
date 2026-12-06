@@ -20,6 +20,7 @@ public enum MobileStepAction
     // Hosszan nyomás (touch & hold).
     LongPress,
 
+    PressBack,
     SendKeys,
     Clear,
 

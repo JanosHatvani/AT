@@ -31,6 +31,8 @@ public sealed class AppSettings
 
     public string? DefaultDesktopAppPath { get; set; }
 
+    public string? PhoneUnlockPin { get; set; }
+
     /// <summary>Soha / csak hiba esetén / minden lépés után készítsen-e képernyőképet.</summary>
     public ScreenshotCaptureMode ScreenshotCaptureMode { get; set; } = ScreenshotCaptureMode.Never;
 
