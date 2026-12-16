@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows;
 using AT.App.Models;
 using AT.App.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -18,6 +19,16 @@ public sealed partial class MainViewModel : ObservableObject
     public ObservableCollection<ToastMessage> Toasts => _notificationService.Toasts;
 
     public IRelayCommand<Type> NavigateCommand { get; }
+
+    // Az oldalsáv állapota: kinyitva (ikon + felirat) vagy összecsukva (csak ikonok).
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SidebarWidth))]
+    private bool isSidebarExpanded = true;
+
+    public GridLength SidebarWidth => new(IsSidebarExpanded ? 240 : 68);
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarExpanded = !IsSidebarExpanded;
 
     public bool IsDashboardActive => CurrentViewModel is DashboardViewModel;
     public bool IsWebActive => CurrentViewModel is WebTestViewModel;
@@ -88,6 +99,10 @@ public sealed partial class MainViewModel : ObservableObject
         // marad azoknak, akik az oldalon időznek, és onnan szeretnék frissíteni.
         if (viewModel is ScheduledTasksViewModel scheduledTasksViewModel)
             scheduledTasksViewModel.LoadRowsCommand.Execute(null);
+
+        // Az Áttekintés (kezdőlap) minden megnyitáskor újraszámolja az összesítést.
+        if (viewModel is DashboardViewModel dashboardViewModel)
+            dashboardViewModel.LoadCommand.Execute(null);
 
         // A Mentett tesztek nézet is minden odalátogatáskor újraolvassa a mappát — így a
         // frissen mentett tesztek azonnal megjelennek, külön frissítés nélkül.

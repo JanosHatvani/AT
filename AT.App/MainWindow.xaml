@@ -10,7 +10,8 @@
         Height="850" Width="1400"
         MinHeight="600" MinWidth="960"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource Brush.Background}">
+        Background="{StaticResource Brush.Background}"
+        PreviewMouseLeftButtonDown="Window_MouseLeftButtonDown">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"
@@ -20,77 +21,174 @@
                              UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
 
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+
+        <!-- A logó színátmenete (kék -> lila -> piros); abszolút koordináták a 48x48-as vásznon -->
+        <LinearGradientBrush x:Key="LogoBrush" MappingMode="Absolute" StartPoint="4,6" EndPoint="44,42">
+            <GradientStop Color="#1FA0F0" Offset="0" />
+            <GradientStop Color="#7B5CD6" Offset="0.55" />
+            <GradientStop Color="#E5365F" Offset="1" />
+        </LinearGradientBrush>
+
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <!-- Oldalsáv menügomb: bal oldalt ikon (Tag), mellette felirat (Content). Összecsukott
+             állapotban csak az ikon látszik (a felirat a tooltipben). Az aktív oldalt — a
+             korábbi megoldáshoz hasonlóan — a letiltott (IsEnabled=False) állapot jelzi. -->
+        <Style x:Key="SideNavButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource Brush.SidebarTextPrimary}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="42" />
+            <Setter Property="Margin" Value="0,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="300" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="44" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Icon" Grid.Column="0" Text="{TemplateBinding Tag}"
+                                           FontFamily="{StaticResource IconFont}" FontSize="18"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Foreground="{TemplateBinding Foreground}" />
+                                <TextBlock x:Name="Label" Grid.Column="1" Text="{TemplateBinding Content}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.SidebarHover}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Accent}" />
+                                <Setter TargetName="Icon" Property="Foreground" Value="White" />
+                                <Setter TargetName="Label" Property="Foreground" Value="White" />
+                                <Setter TargetName="Label" Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A logó-gomb: átlátszó, nincs hover-keret — a kattintás a kezdőlapra visz. -->
+        <Style x:Key="LogoButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="Transparent">
+                            <ContentPresenter />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="{Binding SidebarWidth}" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- ===================== OLDALSÁV ===================== -->
-        <!-- A teljes sidebar húzva mozgatja az ablakot (a gombok elsőbbséget élveznek a saját kattintásukra) -->
-        <Border Grid.Column="0" Background="{StaticResource Brush.SidebarBg}"
-                MouseLeftButtonDown="DragHandle_MouseLeftButtonDown">
+        <Border Grid.Column="0" Background="{StaticResource Brush.SidebarBg}">
             <DockPanel LastChildFill="False">
 
-                <StackPanel DockPanel.Dock="Top" Margin="24,28,24,20">
-                    <TextBlock Text="AT Studio" FontSize="26" FontWeight="Bold"
-                               Foreground="{StaticResource Brush.SidebarTextPrimary}" />
-                    <TextBlock Text="Automatizált tesztelés" FontSize="11"
-                               Foreground="{StaticResource Brush.SidebarTextSecondary}"
-                               Margin="0,2,0,0" />
-                </StackPanel>
+                <!-- Logó + név: kattintásra a kezdőlap (Áttekintés) -->
+                <Button DockPanel.Dock="Top" Style="{StaticResource LogoButtonStyle}"
+                        Command="{Binding NavigateCommand}"
+                        CommandParameter="{x:Type vm:DashboardViewModel}"
+                        ToolTip="Kezdőlap" Margin="12,20,12,16">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="44" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                <StackPanel DockPanel.Dock="Top" Margin="12,8,12,0">
-                    <Button Content="Áttekintés"
-                            Style="{StaticResource NavButtonStyle}"
+                        <!-- Logó: az Assets\logo.png fájl (Build Action: Resource). Bármikor kicserélhető
+                             egy másik, lehetőleg átlátszó hátterű, négyzet alakú PNG-re (pl. 256x256) —
+                             a kód nem változik. -->
+                        <Image Grid.Column="0" Source="pack://application:,,,/AT.App;component/Assets/logo.png" Width="40" Height="40"
+                               HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0,0,0"
+                                    Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBlock Text="AT Studio" FontSize="22" FontWeight="Bold"
+                                       Foreground="{StaticResource Brush.SidebarTextPrimary}" />
+                            <TextBlock Text="Automatizált tesztelés" FontSize="11"
+                                       Foreground="{StaticResource Brush.SidebarTextSecondary}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+
+                <StackPanel DockPanel.Dock="Top" Margin="12,4,12,0">
+                    <Button Content="Áttekintés" Tag="&#xE80F;" ToolTip="Áttekintés"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:DashboardViewModel}"
                             IsEnabled="{Binding IsDashboardActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Web tesztelés"
+                    <Button Content="Web tesztelés" Tag="&#xE774;" ToolTip="Web tesztelés"
                             x:Name="WebTestButton"
                             Uid="pontaaz"
                             AutomationProperties.AutomationId="HAHs1"
-                            Style="{StaticResource NavButtonStyle}"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:WebTestViewModel}"
                             IsEnabled="{Binding IsWebActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Windows desktop"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Windows desktop" Tag="&#xE7F4;" ToolTip="Windows desktop"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:DesktopTestViewModel}"
                             IsEnabled="{Binding IsDesktopActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Mobil (Android / iOS)"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Mobil (Android / iOS)" Tag="&#xE8EA;" ToolTip="Mobil (Android / iOS)"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:MobileTestViewModel}"
                             IsEnabled="{Binding IsMobileActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Border Height="1" Background="{StaticResource Brush.SidebarHover}" Margin="8,8,8,8" />
-                    <Button Content="Mentett tesztek"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Mentett tesztek" Tag="&#xE74E;" ToolTip="Mentett tesztek"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:SavedTestsViewModel}"
                             IsEnabled="{Binding IsSavedTestsActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Előzmények"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Előzmények" Tag="&#xE81C;" ToolTip="Előzmények"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:HistoryViewModel}"
                             IsEnabled="{Binding IsHistoryActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Ütemezett feladatok"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Ütemezett feladatok" Tag="&#xE787;" ToolTip="Ütemezett feladatok"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:ScheduledTasksViewModel}"
                             IsEnabled="{Binding IsScheduledTasksActive, Converter={StaticResource InverseBooleanConverter}}" />
                 </StackPanel>
 
-                <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,20">
+                <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,16">
                     <Border Height="1" Background="{StaticResource Brush.SidebarHover}" Margin="8,0,8,8" />
-                    <Button Content="Beállítások"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Beállítások" Tag="&#xE713;" ToolTip="Beállítások"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:SettingsViewModel}"
                             IsEnabled="{Binding IsSettingsActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Bezárás"
-                            Style="{StaticResource NavButtonStyle}"
+                    <Button Content="Menü összecsukása" Tag="&#xE700;" ToolTip="Menü összecsukása / kinyitása"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding ToggleSidebarCommand}" />
+                    <Button Content="Bezárás" Tag="&#xE7E8;" ToolTip="Bezárás"
+                            Style="{StaticResource SideNavButtonStyle}"
                             Click="CloseButton_Click" />
                 </StackPanel>
 
@@ -102,23 +200,23 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="36,32">
                 <ContentControl x:Name="MainContentControl" Content="{Binding CurrentViewModel}" />
             </ScrollViewer>
-
-            <!-- Toast overlay - jobb alsó sarok -->
-            <ItemsControl ItemsSource="{Binding Toasts}"
-                          HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                          Margin="0,0,24,24">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Style="{StaticResource ToastBorderStyle}">
-                            <TextBlock Text="{Binding Message}"
-                                       Foreground="White"
-                                       FontSize="13"
-                                       TextWrapping="Wrap" />
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
         </Grid>
+
+        <!-- Toast overlay - jobb alsó sarok -->
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Toasts}"
+                      HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                      Margin="0,0,24,24">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource ToastBorderStyle}">
+                        <TextBlock Text="{Binding Message}"
+                                   Foreground="White"
+                                   FontSize="13"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
 
     </Grid>
 </Window>

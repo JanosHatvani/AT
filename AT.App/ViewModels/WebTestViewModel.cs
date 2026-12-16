@@ -499,6 +499,17 @@ public sealed partial class WebTestViewModel : ObservableObject
         return RunStepsCoreAsync(startIndex);
     }
 
+
+    // Igaz, ha az ütemező (a felhasználó jóváhagyásával) megszakítást kért a kézi futtatásra —
+    // a futtatás a jelenleg végrehajtott lépés után leáll, hogy az ütemezett feladat indulhasson.
+    private bool _abortRequested;
+
+    private void RequestAbortFromScheduler()
+    {
+        _abortRequested = true;
+        _notificationService.Show("A kézi futtatás megszakítása az ütemezett feladat miatt — a jelenlegi lépés után leáll.", NotificationType.Warning);
+    }
+
     private async Task RunStepsCoreAsync(int startIndex)
     {
         if (string.IsNullOrWhiteSpace(SelectedCategoryId))
@@ -509,7 +520,8 @@ public sealed partial class WebTestViewModel : ObservableObject
 
         IsRunning = true;
 
-        _schedulerService.SetModuleBusy(AutomationTarget.Web, true);
+        _abortRequested = false;
+        _schedulerService.SetModuleBusy(AutomationTarget.Web, true, RequestAbortFromScheduler);
 
         RunStepsCommand.NotifyCanExecuteChanged();
 
@@ -528,6 +540,9 @@ public sealed partial class WebTestViewModel : ObservableObject
 
             while (currentIndex is >= 0 && currentIndex < Steps.Count)
             {
+                if (_abortRequested)
+                    break;
+
                 executionCount++;
                 if (executionCount > AT.Infrastructure.StepFlowResolver.MaxStepExecutions)
                 {

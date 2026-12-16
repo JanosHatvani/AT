@@ -142,10 +142,51 @@ public partial class MainWindow : Window
     // lehet mozgatni az ablakot. A navigációs gombok saját kattintás-kezelése
     // elsőbbséget élvez, ez csak az üres sidebar-területre kattintáskor sül el.
 
-    private void DragHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    // Az ablak BÁRMELY üres részén (menü, kártyák háttere, a tartalom üres területe) húzva
+    // mozgatható. Interaktív elemeken (gomb, szövegmező, lista, görgetősáv, stb.) nem indul el,
+    // hogy ott a megszokott kattintás/kijelölés/görgetés működjön.
+    private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.LeftButton == MouseButtonState.Pressed)
+        if (e.ChangedButton != MouseButton.Left || e.ButtonState != MouseButtonState.Pressed)
+            return;
+
+        if (e.OriginalSource is DependencyObject source && IsInteractiveElement(source))
+            return;
+
+        try
+        {
             DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+            // Ha közben elengedték az egérgombot, a DragMove kivételt dob — ez nem hiba.
+        }
+    }
+
+    private static bool IsInteractiveElement(DependencyObject? element)
+    {
+        while (element is not null)
+        {
+            if (element is System.Windows.Controls.Primitives.ButtonBase
+                or System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Controls.PasswordBox
+                or System.Windows.Controls.Primitives.ScrollBar
+                or System.Windows.Controls.Primitives.Selector
+                or System.Windows.Controls.Primitives.Thumb
+                or System.Windows.Controls.Slider
+                or System.Windows.Documents.Hyperlink
+                or System.Windows.Controls.Expander
+                or System.Windows.Controls.TreeViewItem)
+            {
+                return true;
+            }
+
+            element = element is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(element)
+                : LogicalTreeHelper.GetParent(element);
+        }
+
+        return false;
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)

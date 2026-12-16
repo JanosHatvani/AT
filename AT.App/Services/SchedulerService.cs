@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using AT.Infrastructure;
 
@@ -15,7 +16,10 @@ public interface ISchedulerService
     // valamit a Web nézetben). A ViewModel-ek RunStepsCoreAsync eleje/vége jelentkezik be/ki
     // ezen keresztül — a scheduler ez alapján dönt a sorba állításról.
 
-    void SetModuleBusy(AT.Core.Models.AutomationTarget target, bool isBusy);
+    // A requestAbort (csak isBusy=true esetén) egy visszahívás, amivel a scheduler — a
+    // felhasználó jóváhagyásával — megszakíthatja a kézi futtatást egy esedékes ütemezett
+    // feladat kedvéért. A megszakítás a futó lépés befejezése után lép érvénybe.
+    void SetModuleBusy(AT.Core.Models.AutomationTarget target, bool isBusy, Action? requestAbort = null);
 
     // Kényszeríti egy adott feladat NextRunAt mezőjének újraszámítását (pl. létrehozás/szerkesztés után).
     void RecalculateNextRun(ScheduledTask task);
@@ -25,27 +29,48 @@ public interface ISchedulerService
 // Belső, DispatcherTimer-alapú ütemező: az AT.App-nak futnia/megnyitva kell lennie ahhoz,
 // hogy egy ütemezett feladat lefusson (nincs Windows Task Scheduler-integráció, nincs
 // külön szolgáltatás-folyamat). Percenként ellenőrzi, van-e esedékes (IsEnabled és
-// NextRunAt &lt;= Now) feladat; ha a célmodul épp foglalt, egy belső várólistába teszi,
-// és a modul felszabadulásakor futtatja le.
+// NextRunAt <= Now) feladat.
+//
+// SOROS FUTTATÁS: az ütemezett feladatok EGYMÁS UTÁN futnak, egyszerre mindig csak egy.
+// A sorrendet az esedékesség ideje adja (az előbb esedékes fut előbb, azonos időpontnál
+// a felvételi sorrend). Ha pl. 10:00-ra 3 teszt van ütemezve, 10:20-ra pedig 2, és a
+// 10:00-sak 10:20-ig sem végeznek, a 10:20-as tesztek várakoznak a sorban — addig nem
+// indulnak el, amíg az összes előttük lévő le nem futott.
 
 public sealed class SchedulerService : ISchedulerService
 {
+    private sealed record QueuedRun(DateTime DueAt, long Sequence, ScheduledTask Task);
+
     private readonly DispatcherTimer _timer;
     private readonly IScheduledTaskService _scheduledTaskService;
     private readonly ITestExecutionService _executionService;
 
-    private readonly HashSet<AT.Core.Models.AutomationTarget> _busyModules = new();
-    private readonly Queue<ScheduledTask> _pendingQueue = new();
-    private bool _isProcessingQueue;
+    // Azok a modulok, amelyeken a felhasználó épp kézzel futtat (lásd SetModuleBusy), és a
+    // hozzájuk tartozó megszakító visszahívások.
+    private readonly HashSet<AT.Core.Models.AutomationTarget> _manuallyBusyModules = new();
+    private readonly Dictionary<AT.Core.Models.AutomationTarget, Action> _abortCallbacks = new();
 
+    // Várakozó feladatok, esedékesség szerint rendezve (lásd Enqueue).
+    private readonly List<QueuedRun> _queue = new();
+    private long _sequence;
 
-    // Igaz, ha a ProcessQueueAsync egy futó példánya alatt érkezett egy újabb "próbáld
-    // meg feldolgozni a sort" igény (pl. egy modul épp most szabadult fel) — enélkül ez
-    // az igény elveszne, mert a párhuzamosan induló ProcessQueueAsync hívás az
-    // _isProcessingQueue miatt azonnal visszatérne, anélkül hogy bármit csinálna. A futó
-    // példány a finally ágában ellenőrzi ezt a jelzőt, és ha igaz, újraindítja magát.
+    // Igaz, ha a felhasználó azt választotta: "ne szakítsd meg / ne indítsd el most" — a
+    // várakozó feladatok a következő kézi futtatás végéig várnak, és akkor újra megkérdezzük.
+    private bool _isHeld;
 
-    private bool _reprocessRequested;
+    // Igaz, ha a felhasználó jóváhagyta a kézi futtatás(ok) megszakítását — a megszakítás
+    // után az ütemezett feladat további kérdés nélkül indul.
+    private bool _abortApproved;
+
+    // Igaz, ha a kézi futtatás úgy ért véget, hogy ütemezett feladat várt rá — ilyenkor
+    // indítás előtt megkérdezzük a felhasználót.
+    private bool _askBeforeStart;
+
+    // Igaz, amíg egy kérdés-ablak nyitva van (egyszerre csak egy lehet).
+    private bool _isAsking;
+
+    // Igaz, amíg egy ütemezett feladat fut — ilyenkor semmi más ütemezett nem indul el.
+    private bool _isRunningScheduledTask;
 
     public SchedulerService(IScheduledTaskService scheduledTaskService, ITestExecutionService executionService)
     {
@@ -67,17 +92,30 @@ public sealed class SchedulerService : ISchedulerService
 
     public void Stop() => _timer.Stop();
 
-    public void SetModuleBusy(AT.Core.Models.AutomationTarget target, bool isBusy)
+    public void SetModuleBusy(AT.Core.Models.AutomationTarget target, bool isBusy, Action? requestAbort = null)
     {
         if (isBusy)
-            _busyModules.Add(target);
-        else
-            _busyModules.Remove(target);
+        {
+            _manuallyBusyModules.Add(target);
+            if (requestAbort is not null)
+                _abortCallbacks[target] = requestAbort;
+            return;
+        }
 
-        // Ha egy modul most szabadult fel, próbáljuk meg azonnal lefuttatni,
-        // ami esetleg rá vár a várólistában — nem kell megvárni a következő percet.
-        if (!isBusy)
-            _ = ProcessQueueAsync();
+        _manuallyBusyModules.Remove(target);
+        _abortCallbacks.Remove(target);
+
+        // Amíg bármelyik modulon még tart kézi futtatás, nincs teendő.
+        if (_manuallyBusyModules.Count > 0)
+            return;
+
+        // Minden kézi futtatás véget ért: a "ne most" döntés lejárt. Ha ütemezett feladat vár,
+        // és nem a felhasználó kérte a megszakítást, indítás előtt rákérdezünk.
+        _isHeld = false;
+        if (_queue.Count > 0 && !_abortApproved)
+            _askBeforeStart = true;
+
+        _ = ProcessQueueAsync();
     }
 
     public void RecalculateNextRun(ScheduledTask task)
@@ -88,115 +126,175 @@ public sealed class SchedulerService : ISchedulerService
     private async Task CheckDueTasksAsync()
     {
         var now = DateTime.Now;
+
+        // Esedékesség szerint sorba rendezve vesszük fel őket, hogy az előbb esedékes
+        // feladat kerüljön előrébb a várólistában.
         var due = _scheduledTaskService.Tasks
             .Where(t => t.IsEnabled && t.NextRunAt.HasValue && t.NextRunAt.Value <= now)
+            .OrderBy(t => t.NextRunAt!.Value)
+            .Select(t => (Task: t, DueAt: t.NextRunAt!.Value))
             .ToList();
 
-        foreach (var task in due)
+        foreach (var (task, dueAt) in due)
         {
             // A NextRunAt-ot MÉG a futtatás előtt előre visszük a következő esedékességre,
-            // hogy egy hosszan futó teszt alatt a timer következő Tick-je ne állítsa be
-            // ugyanazt a feladatot még egyszer esedékesnek.
+            // hogy egy hosszan várakozó/futó teszt alatt a timer következő Tick-je ne
+            // állítsa be ugyanazt a feladatot még egyszer esedékesnek.
             task.LastRunAt = now;
             task.NextRunAt = ComputeNextRunAt(task, now);
             await _scheduledTaskService.UpdateAsync(task);
 
-            if (!_pendingQueue.Contains(task))
-                _pendingQueue.Enqueue(task);
+            Enqueue(task, dueAt);
         }
 
         if (due.Count > 0)
             await ProcessQueueAsync();
     }
 
+    // Felveszi a feladatot a várólistára az esedékessége szerinti helyre (azonos
+    // esedékességnél a felvételi sorrend dönt). Ha ugyanaz a feladat már vár, nem
+    // kerül be még egyszer.
+    private void Enqueue(ScheduledTask task, DateTime dueAt)
+    {
+        if (_queue.Any(q => ReferenceEquals(q.Task, task) || q.Task.Id == task.Id))
+            return;
 
-    // A várólistában lévő feladatok közül azokat, amiknek a célmodulja épp szabad,
-    // EGYSZERRE (párhuzamosan) indítja el — pl. egy esedékes Web- és egy esedékes
-    // Desktop-teszt egy időben fut, mert a driverjeik függetlenek egymástól. Egy adott
-    // célmodulon belül viszont mindig csak egy futtatás mehet egyszerre (ugyanazt a
-    // driver-példányt nem lehet két helyről egyszerre használni) — ha egy modul már
-    // foglalt (akár egy másik ütemezett feladat, akár egy kézi futtatás miatt — lásd
-    // SetModuleBusy), az adott célmodulú feladat a sorban marad, amíg fel nem szabadul.
+        var entry = new QueuedRun(dueAt, ++_sequence, task);
+        var index = _queue.FindIndex(q => q.DueAt > dueAt);
+        if (index < 0)
+            _queue.Add(entry);
+        else
+            _queue.Insert(index, entry);
+    }
 
+    // Elindítja a várólista soron következő feladatát, ha éppen nem fut ütemezett feladat.
+    // A feladat befejezésekor automatikusan újra meghívja magát, így a várólista egymás
+    // után, sorban lefut.
+    //
+    // MINDEN modult figyelembe vesz: ha bármelyik modulon (Web / Desktop / Mobil) kézi
+    // futtatás tart, megkérdezi, megszakítsa-e. Nemet mondva a feladatok a kézi futtatás(ok)
+    // végéig várnak, és akkor újra rákérdez (indítás előtt); ha ott is nemet mond, a
+    // következő kézi futtatás végén kérdezi újra.
     private async Task ProcessQueueAsync()
     {
-        if (_isProcessingQueue)
+        while (true)
         {
-            // Már fut egy példány — jelöljük, hogy amikor végez, még egyszer nézze át a
-            // sort, mert időközben (pl. épp most) újabb esedékesség/felszabadulás történt,
-            // amit ez a hívás jelzett volna, ha nem ütközik bele egy már futó példányba.
-            _reprocessRequested = true;
-            return;
-        }
+            if (_isRunningScheduledTask || _isAsking || _isHeld)
+                return;
 
-        _isProcessingQueue = true;
-        try
-        {
-            var startedTasks = new List<Task>();
+            var next = _queue.FirstOrDefault();
+            if (next is null)
+                return;
 
-            // Egy körben végigmegyünk a teljes várólistán, és minden feladatot elindítunk
-            // (de nem várunk meg), aminek a célmodulja ÉPP MOST szabad. Ezzel a különböző
-            // célmodulú feladatok valóban párhuzamosan futnak. Az azonos célmodulú
-            // feladatok közül csak az első indul el ebben a körben — a második a
-            // _busyModules-ban már foglaltnak látja a modult (hiszen az elsőt épp
-            // elindítottuk), és a sorban marad a következő körig (amit a most induló
-            // feladat befejezése vált ki, lásd a finally ágban a SetModuleBusy(false)-t).
-            var remaining = new Queue<ScheduledTask>(_pendingQueue);
-            _pendingQueue.Clear();
-
-            while (remaining.Count > 0)
+            if (_manuallyBusyModules.Count > 0)
             {
-                var next = remaining.Dequeue();
+                // Kézi futtatás tart valamelyik modulon.
+                if (_abortApproved)
+                    return; // a megszakítás folyamatban — a felszabaduláskor újra jövünk
 
-                if (_busyModules.Contains(next.Target))
+                _isAsking = true;
+                bool abort;
+                try
                 {
-                    // A célmodul foglalt (vagy mert egy másik, ugyanebben a körben most
-                    // induló feladat lefoglalta, vagy mert kézi futtatás van folyamatban)
-                    // — visszatesszük a várólistába, hogy a modul felszabadulásakor
-                    // (SetModuleBusy(false) -> ProcessQueueAsync újrahívás) esedékes legyen.
-                    _pendingQueue.Enqueue(next);
-                    continue;
+                    abort = AskAbortManualRun(next.Task);
+                }
+                finally
+                {
+                    _isAsking = false;
                 }
 
-                _busyModules.Add(next.Target);
+                if (!abort)
+                {
+                    _isHeld = true;
+                    return;
+                }
 
-                var runTask = RunAndReleaseAsync(next);
-                startedTasks.Add(runTask);
+                _abortApproved = true;
+                foreach (var callback in _abortCallbacks.Values.ToList())
+                    callback();
+
+                if (_manuallyBusyModules.Count == 0)
+                    continue; // közben magától befejeződött — indulhat
+
+                return;
             }
 
-            // Nem várjuk meg itt a startedTasks-ot (ez blokkolná a metódust, amíg a
-            // leghosszabb futtatás be nem fejeződik) — a metódus visszatér, amint minden,
-            // ebben a körben induló feladat elindult. A futásuk a háttérben folytatódik,
-            // és a befejezésükkor a RunAndReleaseAsync finally ága gondoskodik a
-            // _busyModules felszabadításáról és a várólista újra-feldolgozásáról.
-        }
-        finally
-        {
-            _isProcessingQueue = false;
-
-            if (_reprocessRequested)
+            // Nincs kézi futtatás egyik modulon sem.
+            if (_askBeforeStart)
             {
-                _reprocessRequested = false;
-                _ = ProcessQueueAsync();
+                _isAsking = true;
+                bool start;
+                try
+                {
+                    start = AskStartAfterManualRun(next.Task);
+                }
+                finally
+                {
+                    _isAsking = false;
+                }
+
+                _askBeforeStart = false;
+
+                if (!start)
+                {
+                    _isHeld = true;
+                    return;
+                }
+
+                // Az ablak nyitva tartása alatt a felhasználó újra indíthatott kézi futtatást.
+                if (_manuallyBusyModules.Count > 0)
+                    continue;
             }
+
+            _abortApproved = false;
+            _queue.Remove(next);
+            _isRunningScheduledTask = true;
+
+            try
+            {
+                await _executionService.RunAsync(next.Task.Name, next.Task.Target, next.Task.Steps, next.Task.CategoryId, next.Task.Browser);
+            }
+            catch
+            {
+                // Az ITestExecutionService.RunAsync normál esetben nem dob; ha mégis, a hiba
+                // ne akassza meg a várólistát — a következő feladat így is elindul.
+            }
+            finally
+            {
+                _isRunningScheduledTask = false;
+            }
+            // A ciklus a következő várakozó feladattal folytatódik.
         }
     }
 
-    // Lefuttat egy feladatot, majd garantáltan felszabadítja a célmodult és
-    // újra megpróbálja feldolgozni a várólistát — akkor is, ha a futtatás közben
-    // kivétel történt (bár az ITestExecutionService.RunAsync normál esetben nem dob)
-    private async Task RunAndReleaseAsync(ScheduledTask task)
+    private static string TargetLabel(AT.Core.Models.AutomationTarget target) => target switch
     {
-        try
-        {
-            await _executionService.RunAsync(task.Name, task.Target, task.Steps, task.CategoryId, task.Browser);
-        }
-        finally
-        {
-            _busyModules.Remove(task.Target);
-            _ = ProcessQueueAsync();
-        }
-    }
+        AT.Core.Models.AutomationTarget.Web => "Web",
+        AT.Core.Models.AutomationTarget.Desktop => "Windows desktop",
+        AT.Core.Models.AutomationTarget.Android => "Mobil (Android)",
+        AT.Core.Models.AutomationTarget.Ios => "Mobil (iOS)",
+        _ => target.ToString()
+    };
+
+    private static bool AskAbortManualRun(ScheduledTask task) =>
+        AT.App.Views.ConfirmDialog.Show(
+            Application.Current.MainWindow,
+            "Ütemezett feladat esedékes",
+            $"Esedékes az ütemezett feladat: \"{task.Name}\" ({TargetLabel(task.Target)}), de most kézi futtatás tart.\n\n" +
+            "Megszakítsam a folyamatban lévő tesztet (a jelenlegi lépés befejezése után), hogy az ütemezett feladat lefusson?\n\n" +
+            "Ha nem szakítod meg, a feladat sorban vár a kézi futtatás végéig, és utána újra rákérdezek.",
+            confirmButtonText: "Megszakítás és indítás",
+            isDestructive: true);
+
+    private static bool AskStartAfterManualRun(ScheduledTask task) =>
+        AT.App.Views.ConfirmDialog.Show(
+            Application.Current.MainWindow,
+            "Ütemezett feladat vár",
+            $"A kézi futtatás befejeződött, de ütemezett feladat vár: \"{task.Name}\" ({TargetLabel(task.Target)}).\n\n" +
+            "Elindítsam most?\n\n" +
+            "Ha nem indítod el, a feladat tovább vár, és a következő kézi futtatás után újra rákérdezek.",
+            confirmButtonText: "Indítás",
+            isDestructive: false);
 
 
     // Kiszámítja a cadence, óra:perc és nap-specifikáció alapján a legközelebbi jövőbeli
@@ -207,63 +305,63 @@ public sealed class SchedulerService : ISchedulerService
         switch (task.Cadence)
         {
             case ScheduleCadence.Hourly:
-            {
-                var candidate = new DateTime(from.Year, from.Month, from.Day, from.Hour, task.Minute, 0);
-                if (candidate <= from)
-                    candidate = candidate.AddHours(1);
-                return candidate;
-            }
+                {
+                    var candidate = new DateTime(from.Year, from.Month, from.Day, from.Hour, task.Minute, 0);
+                    if (candidate <= from)
+                        candidate = candidate.AddHours(1);
+                    return candidate;
+                }
 
             case ScheduleCadence.Daily:
-            {
-                var candidate = new DateTime(from.Year, from.Month, from.Day, task.Hour, task.Minute, 0);
-                if (candidate <= from)
-                    candidate = candidate.AddDays(1);
-                return candidate;
-            }
+                {
+                    var candidate = new DateTime(from.Year, from.Month, from.Day, task.Hour, task.Minute, 0);
+                    if (candidate <= from)
+                        candidate = candidate.AddDays(1);
+                    return candidate;
+                }
 
             case ScheduleCadence.Weekly:
-            {
-                if (task.DaysOfWeek.Count == 0)
                 {
-                    // Nincs kiválasztott nap — biztonsági tartalék, hogy sose ragadjon be
-                    // egy soha esedékessé nem váló feladat: minden nap fusson.
-                    var fallback = new DateTime(from.Year, from.Month, from.Day, task.Hour, task.Minute, 0);
-                    if (fallback <= from)
-                        fallback = fallback.AddDays(1);
-                    return fallback;
+                    if (task.DaysOfWeek.Count == 0)
+                    {
+                        // Nincs kiválasztott nap — biztonsági tartalék, hogy sose ragadjon be
+                        // egy soha esedékessé nem váló feladat: minden nap fusson.
+                        var fallback = new DateTime(from.Year, from.Month, from.Day, task.Hour, task.Minute, 0);
+                        if (fallback <= from)
+                            fallback = fallback.AddDays(1);
+                        return fallback;
+                    }
+
+                    for (var offset = 0; offset <= 7; offset++)
+                    {
+                        var day = from.Date.AddDays(offset);
+                        if (!task.DaysOfWeek.Contains(day.DayOfWeek))
+                            continue;
+
+                        var candidate = new DateTime(day.Year, day.Month, day.Day, task.Hour, task.Minute, 0);
+                        if (candidate > from)
+                            return candidate;
+                    }
+
+                    // Elméletileg nem fordulhat elő (legfeljebb egy hét múlva mindig van találat),
+                    // de a fordítónak és a robusztusságnak kedvéért egy explicit tartalék:
+                    return from.AddDays(7);
                 }
-
-                for (var offset = 0; offset <= 7; offset++)
-                {
-                    var day = from.Date.AddDays(offset);
-                    if (!task.DaysOfWeek.Contains(day.DayOfWeek))
-                        continue;
-
-                    var candidate = new DateTime(day.Year, day.Month, day.Day, task.Hour, task.Minute, 0);
-                    if (candidate > from)
-                        return candidate;
-                }
-
-                // Elméletileg nem fordulhat elő (legfeljebb egy hét múlva mindig van találat),
-                // de a fordítónak és a robusztusságnak kedvéért egy explicit tartalék:
-                return from.AddDays(7);
-            }
 
             case ScheduleCadence.Monthly:
-            {
-                var day = Math.Clamp(task.DayOfMonth, 1, DateTime.DaysInMonth(from.Year, from.Month));
-                var candidate = new DateTime(from.Year, from.Month, day, task.Hour, task.Minute, 0);
-
-                if (candidate <= from)
                 {
-                    var nextMonth = from.AddMonths(1);
-                    var nextDay = Math.Clamp(task.DayOfMonth, 1, DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month));
-                    candidate = new DateTime(nextMonth.Year, nextMonth.Month, nextDay, task.Hour, task.Minute, 0);
-                }
+                    var day = Math.Clamp(task.DayOfMonth, 1, DateTime.DaysInMonth(from.Year, from.Month));
+                    var candidate = new DateTime(from.Year, from.Month, day, task.Hour, task.Minute, 0);
 
-                return candidate;
-            }
+                    if (candidate <= from)
+                    {
+                        var nextMonth = from.AddMonths(1);
+                        var nextDay = Math.Clamp(task.DayOfMonth, 1, DateTime.DaysInMonth(nextMonth.Year, nextMonth.Month));
+                        candidate = new DateTime(nextMonth.Year, nextMonth.Month, nextDay, task.Hour, task.Minute, 0);
+                    }
+
+                    return candidate;
+                }
 
             default:
                 return from.AddDays(1);
