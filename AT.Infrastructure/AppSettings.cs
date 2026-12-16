@@ -19,6 +19,8 @@ public sealed class AppSettings
     /// környezeti változóra esik vissza.</summary>
     public string? AndroidSdkRoot { get; set; }
 
+    public string? SavedTestsFolderPath { get; set; }
+
     public string DefaultBrowser { get; set; } = "Chrome";
 
     public int DefaultTimeoutSeconds { get; set; } = 10;

@@ -24,6 +24,11 @@ public sealed class TestSuiteFile
     [XmlAttribute("categoryId")]
     public string? CategoryId { get; set; }
 
+    /// <summary>A teszt leírása (legfeljebb 500 karakter) — a teszt "fej" adata. Régi
+    /// fájloknál hiányzik, ilyenkor null.</summary>
+    [XmlElement("Description")]
+    public string? Description { get; set; }
+
     [XmlAttribute("savedAtUtc")]
     public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -97,6 +102,10 @@ public sealed class TestStepDto
     [XmlElement("OnFailureGoToLabel")]
     public string? OnFailureGoToLabel { get; set; }
 
+    /// <summary>A lépés rövid megjegyzése — lásd TestStep.Note.</summary>
+    [XmlElement("Note")]
+    public string? Note { get; set; }
+
     /// <summary>Hányadik találattal dolgozzon a lépés, ha a lokátor több elemre is illik —
     /// 1-alapú, emberi számozás. Lásd TestStep.ElementIndex. Az XmlElement-et (nem
     /// XmlAttribute-ot) azért használjuk, mert nullable int-eknél az XmlAttribute
@@ -166,6 +175,7 @@ public static class TestSuiteMapper
         Label = step.Label,
         OnSuccessGoToLabel = step.OnSuccessGoToLabel,
         OnFailureGoToLabel = step.OnFailureGoToLabel,
+        Note = step.Note,
         ElementIndex = step.ElementIndex
     };
 
@@ -189,6 +199,7 @@ public static class TestSuiteMapper
         Label = dto.Label,
         OnSuccessGoToLabel = dto.OnSuccessGoToLabel,
         OnFailureGoToLabel = dto.OnFailureGoToLabel,
+        Note = dto.Note,
         ElementIndex = dto.ElementIndex
     };
 }

@@ -65,6 +65,11 @@
                             CommandParameter="{x:Type vm:MobileTestViewModel}"
                             IsEnabled="{Binding IsMobileActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Border Height="1" Background="{StaticResource Brush.SidebarHover}" Margin="8,8,8,8" />
+                    <Button Content="Mentett tesztek"
+                            Style="{StaticResource NavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:SavedTestsViewModel}"
+                            IsEnabled="{Binding IsSavedTestsActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Button Content="Előzmények"
                             Style="{StaticResource NavButtonStyle}"
                             Command="{Binding NavigateCommand}"

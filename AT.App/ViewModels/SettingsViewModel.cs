@@ -105,6 +105,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? testHistoryFolderPath;
 
+    // Ha üres, a mentett tesztek (XML) az Asztalon lévő "Test" mappába kerülnek
+    [ObservableProperty]
+    private string? savedTestsFolderPath;
+
     // ===================== RIPORT-EMAIL (ütemezett futtatás után) =====================
 
     // Ha be van kapcsolva, egy ütemezett (automatikus) futtatás után riport-emailt küld
@@ -295,6 +299,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotCaptureMode = s.ScreenshotCaptureMode;
         ScreenshotFolderPath = s.ScreenshotFolderPath;
         TestHistoryFolderPath = s.TestHistoryFolderPath;
+        SavedTestsFolderPath = s.SavedTestsFolderPath;
 
         EmailNotificationsEnabled = s.EmailNotificationsEnabled;
         EmailSendMode = s.EmailSendMode;
@@ -364,6 +369,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void BrowseSavedTestsFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Mentett tesztek mappájának kiválasztása" };
+        if (dialog.ShowDialog() == true)
+            SavedTestsFolderPath = dialog.FolderName;
+    }
+
+    [RelayCommand]
     private async Task SaveAsync()
     {
         var s = _settingsService.Current;
@@ -377,6 +390,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.ScreenshotCaptureMode = ScreenshotCaptureMode;
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
         s.TestHistoryFolderPath = NullIfEmpty(TestHistoryFolderPath);
+        s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
 
         s.EmailNotificationsEnabled = EmailNotificationsEnabled;
         s.EmailSendMode = EmailSendMode;
@@ -432,6 +446,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotCaptureMode = ScreenshotCaptureMode.Never;
         ScreenshotFolderPath = null;
         TestHistoryFolderPath = null;
+        SavedTestsFolderPath = null;
         IsDarkTheme = false;
 
         EmailNotificationsEnabled = false;

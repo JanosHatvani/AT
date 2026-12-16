@@ -166,6 +166,14 @@
                         <StackPanel Grid.Column="0">
                             <TextBlock Text="Teszt megnevezése" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
                             <TextBox Text="{Binding TestName, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Margin="0,12,0,4" Style="{StaticResource SubtleTextStyle}">
+                                <Run Text="Teszt leírása (max. 500 karakter) — " />
+                                <Run Text="{Binding TestDescriptionLength, Mode=OneWay}" />
+                                <Run Text="/500" />
+                            </TextBlock>
+                            <TextBox Text="{Binding TestDescription, UpdateSourceTrigger=PropertyChanged}"
+                                     MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="56" MaxHeight="110" VerticalScrollBarVisibility="Auto" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
@@ -305,6 +313,12 @@
                                 VerticalAlignment="Bottom"
                                 Command="{Binding AddStepCommand}" />
                     </Grid>
+
+                    <!-- ===================== LÉPÉS MEGJEGYZÉSE ===================== -->
+                    <StackPanel Margin="0,14,0,0">
+                        <TextBlock Text="Megjegyzés a lépéshez (rövid leírás, nem kötelező)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox Text="{Binding NewNote, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" />
+                    </StackPanel>
 
                     <!-- ===================== FELTÉTELES VÉGREHAJTÁS (if/else ugrás) ===================== -->
                     <Grid Margin="0,14,0,0">
@@ -461,6 +475,9 @@
                                             <Run Text="Címke:" />
                                             <Run Text="{Binding Step.Label, Mode=OneWay}" FontWeight="SemiBold" />
                                             </TextBlock>
+                                            <TextBlock Text="{Binding Step.Note}" Style="{StaticResource SubtleTextStyle}"
+                                                       FontStyle="Italic" TextWrapping="Wrap"
+                                                       Visibility="{Binding Step.Note, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
                                             <TextBlock Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap"
                                                    Visibility="{Binding Step.OnSuccessGoToLabel, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
                                             <Run Text="Siker → ugrás:" />

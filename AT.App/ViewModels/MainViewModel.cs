@@ -23,6 +23,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsWebActive => CurrentViewModel is WebTestViewModel;
     public bool IsDesktopActive => CurrentViewModel is DesktopTestViewModel;
     public bool IsMobileActive => CurrentViewModel is MobileTestViewModel;
+    public bool IsSavedTestsActive => CurrentViewModel is SavedTestsViewModel;
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
@@ -74,6 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsWebActive));
         OnPropertyChanged(nameof(IsDesktopActive));
         OnPropertyChanged(nameof(IsMobileActive));
+        OnPropertyChanged(nameof(IsSavedTestsActive));
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));
@@ -86,6 +88,11 @@ public sealed partial class MainViewModel : ObservableObject
         // marad azoknak, akik az oldalon időznek, és onnan szeretnék frissíteni.
         if (viewModel is ScheduledTasksViewModel scheduledTasksViewModel)
             scheduledTasksViewModel.LoadRowsCommand.Execute(null);
+
+        // A Mentett tesztek nézet is minden odalátogatáskor újraolvassa a mappát — így a
+        // frissen mentett tesztek azonnal megjelennek, külön frissítés nélkül.
+        if (viewModel is SavedTestsViewModel savedTestsViewModel)
+            savedTestsViewModel.LoadItemsCommand.Execute(null);
 
         // A Mobil nézetre navigáláskor (akár telepítettük most az SDK-t, akár korábban
         // már megvolt, akár a felhasználó "Nem"-et választott) frissítjük az SDK-állapot

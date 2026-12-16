@@ -93,6 +93,10 @@ public sealed class TestStep
     /// következő lépéssel, vagy leáll a futtatás.
     /// </summary>
     public string? OnFailureGoToLabel { get; set; }
+
+    /// <summary>Rövid, szabad szöveges megjegyzés a lépéshez (a lépés "leírása") — a futtatást
+    /// nem befolyásolja, csak a lépéslistában és a Mentett tesztek nézetben jelenik meg.</summary>
+    public string? Note { get; set; }
 }
 
 /// <summary>Egy lefuttatott lépés eredménye — ez kerül majd a statisztika modulba.</summary>

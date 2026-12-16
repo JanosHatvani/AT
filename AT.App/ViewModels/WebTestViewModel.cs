@@ -20,6 +20,7 @@ public sealed partial class WebTestViewModel : ObservableObject
     private readonly WebAutomationDriver _driver;
     private readonly INotificationService _notificationService;
     private readonly AT.Infrastructure.ITestSuiteFileService _fileService;
+    private readonly AT.Infrastructure.ISavedTestsService _savedTestsService;
     private readonly AT.Infrastructure.ISettingsService _settingsService;
     private readonly ITestRunHistoryService _historyService;
     private readonly ITestReportService _reportService;
@@ -52,6 +53,18 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     [ObservableProperty]
     private string testName = "";
+
+    // A teszt leírása (legfeljebb 500 karakter) — az XML-be is mentődik.
+    [ObservableProperty]
+    private string testDescription = "";
+
+    public int TestDescriptionLength => TestDescription?.Length ?? 0;
+
+    partial void OnTestDescriptionChanged(string value) => OnPropertyChanged(nameof(TestDescriptionLength));
+
+    // A szerkesztett lépés rövid megjegyzése.
+    [ObservableProperty]
+    private string newNote = "";
 
     [ObservableProperty]
     private string selectedCategoryId = "";
@@ -180,6 +193,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         INotificationService notificationService,
         AT.Infrastructure.ISettingsService settingsService,
         AT.Infrastructure.ITestSuiteFileService fileService,
+        AT.Infrastructure.ISavedTestsService savedTestsService,
         ITestRunHistoryService historyService,
         ITestReportService reportService,
         IScheduledTaskService scheduledTaskService,
@@ -189,6 +203,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         _driver = driver;
         _notificationService = notificationService;
         _fileService = fileService;
+        _savedTestsService = savedTestsService;
         _settingsService = settingsService;
         _historyService = historyService;
         _reportService = reportService;
@@ -264,7 +279,8 @@ public sealed partial class WebTestViewModel : ObservableObject
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
                 : NewLabel,
             OnSuccessGoToLabel = string.IsNullOrWhiteSpace(NewOnSuccessGoToLabel) ? null : NewOnSuccessGoToLabel,
-            OnFailureGoToLabel = string.IsNullOrWhiteSpace(NewOnFailureGoToLabel) ? null : NewOnFailureGoToLabel
+            OnFailureGoToLabel = string.IsNullOrWhiteSpace(NewOnFailureGoToLabel) ? null : NewOnFailureGoToLabel,
+            Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
         };
 
         if (_editingRow is not null)
@@ -304,6 +320,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
         NewOnFailureGoToLabel = row.Step.OnFailureGoToLabel;
+        NewNote = row.Step.Note ?? string.Empty;
 
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(AddButtonLabel));
@@ -328,6 +345,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
         NewOnFailureGoToLabel = null;
+        NewNote = string.Empty;
 
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(AddButtonLabel));
@@ -356,6 +374,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         CancelEdit();
         Steps.Clear();
         TestName = "";
+        TestDescription = "";
         LoadAvailableCategories();
         _notificationService.Show("Új, üres lépéssor létrehozva.", NotificationType.Info);
     }
@@ -611,7 +630,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         finally
         {
             IsRunning = false;
-            
+
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Web, false);
@@ -763,6 +782,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             Title = "Lépéssor mentése",
             Filter = "XML fájl (*.xml)|*.xml",
             DefaultExt = ".xml",
+            InitialDirectory = _savedTestsService.EnsureFolder(),
             FileName = string.IsNullOrWhiteSpace(TestName) ? "web-lepesek.xml" : $"{TestName}.xml"
         };
 
@@ -771,7 +791,7 @@ public sealed partial class WebTestViewModel : ObservableObject
 
         try
         {
-            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Web, Steps.Select(r => r.Step), TestName, SelectedCategoryId);
+            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Web, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription);
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
         }
         catch (Exception ex)
@@ -786,7 +806,8 @@ public sealed partial class WebTestViewModel : ObservableObject
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Lépéssor betöltése",
-            Filter = "XML fájl (*.xml)|*.xml"
+            Filter = "XML fájl (*.xml)|*.xml",
+            InitialDirectory = _savedTestsService.EnsureFolder()
         };
 
         if (dialog.ShowDialog() != true)
@@ -801,6 +822,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 Steps.Add(new TestStepRow { Step = AT.Infrastructure.TestSuiteMapper.ToTestStep(dto, AutomationTarget.Web) });
 
             TestName = file.Name ?? "";
+            TestDescription = file.Description ?? "";
 
             // A fájlban mentett kategória csak akkor állítható be, ha még mindig létezik
             // és a Web platformon engedélyezett (lásd AvailableCategories) — enélkül egy

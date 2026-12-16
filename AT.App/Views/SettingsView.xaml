@@ -161,6 +161,27 @@
             </StackPanel>
         </Border>
 
+        <!-- ===================== MENTETT TESZTEK ===================== -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
+            <StackPanel>
+                <TextBlock Text="Mentett tesztek" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+
+                <TextBlock Text="Mentési mappa" Style="{StaticResource FieldLabelStyle}" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding SavedTestsFolderPath, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding BrowseSavedTestsFolderCommand}" />
+                </Grid>
+                <TextBlock Text="Ide kerülnek a lépéssorokból mentett tesztek (XML), és ezeket listázza a Mentett tesztek oldal. Ha üresen hagyod, az Asztalon lévő „Test” mappát használja (ha nincs, létrehozza)."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
+
         <!-- ===================== RIPORT-EMAIL (ütemezett futtatás után) ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>

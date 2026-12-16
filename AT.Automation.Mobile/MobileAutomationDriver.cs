@@ -194,6 +194,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         var service = _appiumService;
         _driver = null;
         _appiumService = null;
+        _rawMirrorUnsupported = false;
 
         return Task.Run(() =>
         {
@@ -513,6 +514,110 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         }
     }
 
+
+    // ===================== GYORS KÉPKOCKA + HIERARCHIA-LEKÉRÉS ADB-VEL =====================
+
+    private bool _rawMirrorUnsupported;
+
+    /// <summary>
+    /// Gyors tükrör-képkocka: az "adb exec-out screencap" NYERS (tömörítetlen) kimenetét
+    /// olvassa, ezért a telefonnak nem kell PNG-be tömörítenie minden képkockát (ez a PNG-s
+    /// változat fő lassúsága). A kimenet fejléce: szélesség, magasság, formátum (+ újabb
+    /// Androidokon színtér), utána RGBA pixelek. Ha az eszköz más pixelformátumot ad (pl.
+    /// széles színtér), vagy a nyers kimenet nem értelmezhető, null-t ad, és a hívó a PNG-s
+    /// változatra esik vissza — ezt egyszer megjegyzi, hogy ne ismételje feleslegesen.
+    /// </summary>
+    public async Task<MirrorFrame?> TryGetMirrorFrameViaAdbAsync(CancellationToken cancellationToken = default)
+    {
+        if (_rawMirrorUnsupported)
+            return null;
+
+        try
+        {
+            var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+            var data = await RunAdbBinaryAsync(adbPath, "exec-out screencap", cancellationToken);
+            if (data is null || data.Length < 16)
+                return null;
+
+            var width = BitConverter.ToInt32(data, 0);
+            var height = BitConverter.ToInt32(data, 4);
+            var format = BitConverter.ToInt32(data, 8);
+
+            if (width <= 0 || height <= 0 || width > 10000 || height > 10000 || format != 1)
+            {
+                _rawMirrorUnsupported = true;
+                return null;
+            }
+
+            var pixelBytes = (long)width * height * 4;
+            var headerSize = data.Length - pixelBytes;
+            if (headerSize < 12 || headerSize > 64)
+            {
+                _rawMirrorUnsupported = true;
+                return null;
+            }
+
+            var bgra = new byte[pixelBytes];
+            Buffer.BlockCopy(data, (int)headerSize, bgra, 0, (int)pixelBytes);
+
+            // RGBA -> BGRA (a WPF Bgr32 formátumához), az alfa-csatornát figyelmen kívül hagyja.
+            for (var i = 0; i < bgra.Length; i += 4)
+                (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
+
+            return new MirrorFrame(width, height, bgra);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// UI-hierarchia lekérése ADB-vel egyetlen hívásban ("exec-out uiautomator dump /dev/tty"):
+    /// a kimenetről közvetlenül olvassa az XML-t, nincs külön fájlírás, pull és törlés
+    /// (ez 2-3 adb-hívással kevesebb kattintásonként). Ha ez az eszközön nem működik, a régi,
+    /// fájl-alapú módszerre esik vissza.
+    /// </summary>
+    private static async Task<string?> DumpHierarchyAsync(string adbPath, CancellationToken cancellationToken)
+    {
+        var bytes = await RunAdbBinaryAsync(adbPath, "exec-out uiautomator dump /dev/tty", cancellationToken);
+        if (bytes is not null)
+        {
+            var text = System.Text.Encoding.UTF8.GetString(bytes);
+            const string endTag = "</hierarchy>";
+            var start = text.IndexOf("<?xml", StringComparison.Ordinal);
+            var end = text.LastIndexOf(endTag, StringComparison.Ordinal);
+            if (start >= 0 && end > start)
+                return text.Substring(start, end + endTag.Length - start);
+        }
+
+        return await DumpHierarchyViaFileAsync(adbPath, cancellationToken);
+    }
+
+    private static async Task<string?> DumpHierarchyViaFileAsync(string adbPath, CancellationToken cancellationToken)
+    {
+        const string deviceDumpPath = "/sdcard/at_studio_dump.xml";
+        var localTempPath = Path.Combine(Path.GetTempPath(), "at-studio-dump.xml");
+
+        try
+        {
+            await RunAdbAsync(adbPath, $"shell uiautomator dump {deviceDumpPath}", cancellationToken);
+            await RunAdbAsync(adbPath, $"pull {deviceDumpPath} \"{localTempPath}\"", cancellationToken);
+
+            if (!File.Exists(localTempPath))
+                return null;
+
+            var xml = await File.ReadAllTextAsync(localTempPath, cancellationToken);
+            try { File.Delete(localTempPath); } catch { /* ignore */ }
+            return xml;
+        }
+        finally
+        {
+            try { await RunAdbAsync(adbPath, $"shell rm {deviceDumpPath}", cancellationToken); }
+            catch { /* ignore */ }
+        }
+    }
+
     /// <summary>
     /// Az élő kijelző képére kattintva hívjuk: a relatív (0..1) koordinátát a
     /// tényleges eszköz-felbontásra vetíti, és a PageSource XML-jéből (Appium UiAutomator2
@@ -576,32 +681,27 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
     /// </summary>
     public async Task<MobileElementInfo?> GetElementAtRelativePointViaAdbAsync(double relativeX, double relativeY, CancellationToken cancellationToken = default)
     {
-        const string deviceDumpPath = "/sdcard/at_studio_window_dump.xml";
-        string? adbPath = null;
-
         try
         {
-            adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+            var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
 
-            var (width, height) = await ResolveDeviceScreenSizeAsync(adbPath, cancellationToken);
-            if (width <= 0 || height <= 0)
+            // Egyetlen adb-hívással, közvetlenül a kimenetről olvassuk a hierarchiát — nincs
+            // külön fájlírás/pull/törlés, és "wm size" lekérdezés sem kell: a képernyő mérete a
+            // hierarchia gyökérelemének bounds értékéből is kiolvasható.
+            var xml = await DumpHierarchyAsync(adbPath, cancellationToken);
+            if (xml is null)
                 return null;
-
-            var targetX = (int)(relativeX * width);
-            var targetY = (int)(relativeY * height);
-
-            await RunAdbAsync(adbPath, $"shell uiautomator dump {deviceDumpPath}", cancellationToken);
-
-            var localTempPath = Path.Combine(Path.GetTempPath(), "at-studio-window-dump.xml");
-            await RunAdbAsync(adbPath, $"pull {deviceDumpPath} \"{localTempPath}\"", cancellationToken);
-
-            if (!File.Exists(localTempPath))
-                return null;
-
-            var xml = await File.ReadAllTextAsync(localTempPath, cancellationToken);
-            try { File.Delete(localTempPath); } catch { /* ignore */ }
 
             var doc = ParseHierarchy(xml);
+
+            var rootBounds = doc.Descendants()
+                .Select(e => e.Attribute("bounds")?.Value)
+                .FirstOrDefault(v => !string.IsNullOrEmpty(v));
+            if (rootBounds is null || !TryParseBounds(rootBounds, out var screenRect) || screenRect.X2 <= 0 || screenRect.Y2 <= 0)
+                return null;
+
+            var targetX = (int)(relativeX * screenRect.X2);
+            var targetY = (int)(relativeY * screenRect.Y2);
 
             System.Xml.Linq.XElement? best = null;
             long bestArea = long.MaxValue;
@@ -631,18 +731,6 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         catch
         {
             return null;
-        }
-        finally
-        {
-            // A telefonon hagyott dump-fájlt minden esetben töröljük — hiba esetén is
-            // (pl. ha a dump/pull sikerült, de az XML-parse hibázott), hogy ne maradjon
-            // szemét a /sdcard-on. Csendben hagyjuk, ha ez a törlés maga hibázna (pl.
-            // mert menet közben megszakadt a kapcsolat) — ez nem kritikus mellékhatás.
-            if (adbPath is not null)
-            {
-                try { await RunAdbAsync(adbPath, $"shell rm {deviceDumpPath}", cancellationToken); }
-                catch { /* ignore */ }
-            }
         }
     }
 
@@ -1626,23 +1714,13 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
     /// csatlakoztatott eszközzel is működjön, LaunchApp lépés futtatása nélkül.</summary>
     public async Task<string?> TryReadElementTextViaAdbAsync(string locator, LocatorType type, int elementIndex, CancellationToken cancellationToken = default)
     {
-        const string deviceDumpPath = "/sdcard/at_studio_textread_dump.xml";
-        string? adbPath = null;
-
         try
         {
-            adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+            var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
 
-            await RunAdbAsync(adbPath, $"shell uiautomator dump {deviceDumpPath}", cancellationToken);
-
-            var localTempPath = Path.Combine(Path.GetTempPath(), "at-studio-textread-dump.xml");
-            await RunAdbAsync(adbPath, $"pull {deviceDumpPath} \"{localTempPath}\"", cancellationToken);
-
-            if (!File.Exists(localTempPath))
+            var xml = await DumpHierarchyAsync(adbPath, cancellationToken);
+            if (xml is null)
                 return null;
-
-            var xml = await File.ReadAllTextAsync(localTempPath, cancellationToken);
-            try { File.Delete(localTempPath); } catch { /* ignore */ }
 
             var doc = ParseHierarchy(xml);
             var allElements = doc.Descendants().ToList();
@@ -1675,14 +1753,6 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         catch
         {
             return null;
-        }
-        finally
-        {
-            if (adbPath is not null)
-            {
-                try { await RunAdbAsync(adbPath, $"shell rm {deviceDumpPath}", cancellationToken); }
-                catch { /* ignore */ }
-            }
         }
     }
 

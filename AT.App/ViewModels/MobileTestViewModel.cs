@@ -21,6 +21,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private readonly MobileAutomationDriver _driver;
     private readonly INotificationService _notificationService;
     private readonly AT.Infrastructure.ITestSuiteFileService _fileService;
+    private readonly AT.Infrastructure.ISavedTestsService _savedTestsService;
     private readonly AT.Infrastructure.ISettingsService _settingsService;
     private readonly IMobileMirrorWindowService _mirrorWindowService;
     private readonly ITestRunHistoryService _historyService;
@@ -183,6 +184,18 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     [ObservableProperty]
     private string testName = "";
 
+    // A teszt leírása (legfeljebb 500 karakter) — az XML-be is mentődik.
+    [ObservableProperty]
+    private string testDescription = "";
+
+    public int TestDescriptionLength => TestDescription?.Length ?? 0;
+
+    partial void OnTestDescriptionChanged(string value) => OnPropertyChanged(nameof(TestDescriptionLength));
+
+    // A szerkesztett lépés rövid megjegyzése.
+    [ObservableProperty]
+    private string newNote = "";
+
     [ObservableProperty]
     private string selectedCategoryId = "";
 
@@ -272,7 +285,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private bool isRunning;
 
     [ObservableProperty]
-    private BitmapImage? screenImage;
+    private BitmapSource? screenImage;
 
     [ObservableProperty]
     private bool isMirroring;
@@ -323,6 +336,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         INotificationService notificationService,
         AT.Infrastructure.ISettingsService settingsService,
         AT.Infrastructure.ITestSuiteFileService fileService,
+        AT.Infrastructure.ISavedTestsService savedTestsService,
         IMobileMirrorWindowService mirrorWindowService,
         ITestRunHistoryService historyService,
         ITestReportService reportService,
@@ -334,6 +348,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         _driver = driver;
         _notificationService = notificationService;
         _fileService = fileService;
+        _savedTestsService = savedTestsService;
         _settingsService = settingsService;
         _mirrorWindowService = mirrorWindowService;
         _historyService = historyService;
@@ -350,7 +365,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             OnPropertyChanged(nameof(AvailableGoToLabels));
         };
 
-        _mirrorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        _mirrorTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _mirrorTimer.Tick += async (_, _) => await RefreshScreenAsync();
 
         // Az eszközállapot (Csatlakoztatva: ... sáv) automatikus, időzített frissítése —
@@ -468,29 +483,68 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         IsMirroring = true;
     }
 
+    // Igaz, amíg egy képkocka lekérése tart — az időzítő ilyenkor kihagyja az újabb ütemet,
+    // így a lekérések nem torlódnak és nem érkeznek rossz sorrendben; a tükrözés a telefon
+    // és az USB valós sebességén megy, nem egy fix 800 ms-os ütemen.
+    private bool _isRefreshingScreen;
+
     private async Task RefreshScreenAsync()
     {
-        byte[]? bytes;
-
-        if (_driver.IsRunning)
-        {
-            bytes = await _driver.TryGetScreenshotAsync();
-        }
-        else if (IsDeviceConnected)
-        {
-            bytes = await _driver.TryGetScreenshotViaAdbAsync();
-        }
-        else
-        {
-            _mirrorTimer.Stop();
-            IsMirroring = false;
+        if (_isRefreshingScreen)
             return;
+
+        _isRefreshingScreen = true;
+        try
+        {
+            // 1. Gyors út: nyers képkocka ADB-vel (PNG-tömörítés nélkül), akkor is, ha van
+            //    Appium-session — így a tükrözés nem terheli az Appium-szervert.
+            if (IsDeviceConnected || _driver.IsRunning)
+            {
+                var frame = await _driver.TryGetMirrorFrameViaAdbAsync();
+                if (frame is not null)
+                {
+                    ScreenImage = ToBitmapSource(frame);
+                    return;
+                }
+            }
+
+            // 2. Tartalék: PNG (Appium vagy ADB), ha a nyers képkocka nem érhető el.
+            byte[]? bytes;
+
+            if (_driver.IsRunning)
+            {
+                bytes = await _driver.TryGetScreenshotAsync();
+            }
+            else if (IsDeviceConnected)
+            {
+                bytes = await _driver.TryGetScreenshotViaAdbAsync();
+            }
+            else
+            {
+                _mirrorTimer.Stop();
+                IsMirroring = false;
+                return;
+            }
+
+            if (bytes is null)
+                return; // átmeneti hiba - egy frame-et kihagyunk, nem szakítjuk meg a tükrözést
+
+            ScreenImage = ToBitmapImage(bytes);
         }
+        finally
+        {
+            _isRefreshingScreen = false;
+        }
+    }
 
-        if (bytes is null)
-            return; // átmeneti hiba - egy frame-et kihagyunk, nem szakítjuk meg a tükrözést
-
-        ScreenImage = ToBitmapImage(bytes);
+    private static BitmapSource ToBitmapSource(MirrorFrame frame)
+    {
+        var bitmap = BitmapSource.Create(
+            frame.Width, frame.Height, 96, 96,
+            System.Windows.Media.PixelFormats.Bgr32, null,
+            frame.Bgra, frame.Width * 4);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     private static BitmapImage ToBitmapImage(byte[] bytes)
@@ -547,7 +601,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
                 : NewLabel,
             OnSuccessGoToLabel = string.IsNullOrWhiteSpace(NewOnSuccessGoToLabel) ? null : NewOnSuccessGoToLabel,
-            OnFailureGoToLabel = string.IsNullOrWhiteSpace(NewOnFailureGoToLabel) ? null : NewOnFailureGoToLabel
+            OnFailureGoToLabel = string.IsNullOrWhiteSpace(NewOnFailureGoToLabel) ? null : NewOnFailureGoToLabel,
+            Note = string.IsNullOrWhiteSpace(NewNote) ? null : NewNote.Trim()
         };
 
         if (_editingRow is not null)
@@ -585,6 +640,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
         NewOnFailureGoToLabel = row.Step.OnFailureGoToLabel;
+        NewNote = row.Step.Note ?? string.Empty;
 
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(AddButtonLabel));
@@ -611,6 +667,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
         NewOnFailureGoToLabel = null;
+        NewNote = string.Empty;
 
         OnPropertyChanged(nameof(IsEditing));
         OnPropertyChanged(nameof(AddButtonLabel));
@@ -641,6 +698,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         CancelEdit();
         Steps.Clear();
         TestName = "";
+        TestDescription = "";
         LoadAvailableCategories();
         _notificationService.Show("Új, üres lépéssor létrehozva.", NotificationType.Info);
     }
@@ -1080,6 +1138,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Title = "Lépéssor mentése",
             Filter = "XML fájl (*.xml)|*.xml",
             DefaultExt = ".xml",
+            InitialDirectory = _savedTestsService.EnsureFolder(),
             FileName = string.IsNullOrWhiteSpace(TestName) ? "mobil-lepesek.xml" : $"{TestName}.xml"
         };
 
@@ -1088,7 +1147,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         try
         {
-            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId);
+            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription);
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
         }
         catch (Exception ex)
@@ -1103,7 +1162,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Lépéssor betöltése",
-            Filter = "XML fájl (*.xml)|*.xml"
+            Filter = "XML fájl (*.xml)|*.xml",
+            InitialDirectory = _savedTestsService.EnsureFolder()
         };
 
         if (dialog.ShowDialog() != true)
@@ -1118,6 +1178,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 Steps.Add(new TestStepRow { Step = AT.Infrastructure.TestSuiteMapper.ToTestStep(dto, AutomationTarget.Android) });
 
             TestName = file.Name ?? "";
+            TestDescription = file.Description ?? "";
 
             LoadAvailableCategories();
             if (!string.IsNullOrWhiteSpace(file.CategoryId) && AvailableCategories.Any(c => c.Id == file.CategoryId))

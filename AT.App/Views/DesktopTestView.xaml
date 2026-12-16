@@ -85,6 +85,14 @@
                     <StackPanel Grid.Column="0">
                         <TextBlock Text="Teszt megnevezése" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
                         <TextBox Text="{Binding TestName, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Margin="0,12,0,4" Style="{StaticResource SubtleTextStyle}">
+                            <Run Text="Teszt leírása (max. 500 karakter) — " />
+                            <Run Text="{Binding TestDescriptionLength, Mode=OneWay}" />
+                            <Run Text="/500" />
+                        </TextBlock>
+                        <TextBox Text="{Binding TestDescription, UpdateSourceTrigger=PropertyChanged}"
+                                 MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="56" MaxHeight="110" VerticalScrollBarVisibility="Auto" />
                     </StackPanel>
 
                     <StackPanel Grid.Column="2">
@@ -248,6 +256,12 @@
                             Command="{Binding AddStepCommand}" />
                 </Grid>
 
+                <!-- ===================== LÉPÉS MEGJEGYZÉSE ===================== -->
+                <StackPanel Margin="0,14,0,0">
+                    <TextBlock Text="Megjegyzés a lépéshez (rövid leírás, nem kötelező)" Style="{StaticResource FieldLabelStyle}" />
+                    <TextBox Text="{Binding NewNote, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" />
+                </StackPanel>
+
                 <!-- ===================== FELTÉTELES VÉGREHAJTÁS (if/else ugrás) ===================== -->
                 <Grid Margin="0,14,0,0">
                     <Grid.ColumnDefinitions>
@@ -369,55 +383,58 @@
                                     </Border>
 
                                     <Border Grid.Column="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="12,0,12,0">
-                                    <StackPanel VerticalAlignment="Center">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding Step.Name}" FontSize="14"
+                                        <StackPanel VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Step.Name}" FontSize="14"
                                                        Foreground="{StaticResource Brush.TextPrimary}" />
-                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}"
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}"
                                                     Visibility="{Binding Step.Skip, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
-                                                <TextBlock Text="Kihagyva" Style="{StaticResource TagBadgeTextStyle}" />
-                                            </Border>
-                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                    <TextBlock Text="Kihagyva" Style="{StaticResource TagBadgeTextStyle}" />
+                                                </Border>
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                     Visibility="{Binding Step.ContinueOnError, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
-                                                <TextBlock Text="Folytatás hiba esetén" Style="{StaticResource TagBadgeTextStyle}" />
-                                            </Border>
-                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                    <TextBlock Text="Folytatás hiba esetén" Style="{StaticResource TagBadgeTextStyle}" />
+                                                </Border>
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                     Visibility="{Binding Step.ElementIndex, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
-                                                <TextBlock Style="{StaticResource TagBadgeTextStyle}">
+                                                    <TextBlock Style="{StaticResource TagBadgeTextStyle}">
                                                     <Run Text="Elem #" />
                                                     <Run Text="{Binding Step.ElementIndex, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </Border>
-                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                    </TextBlock>
+                                                </Border>
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                     Visibility="{Binding Step.RetryCount, Converter={x:Static conv:IntGreaterThanZeroToVisibilityConverter.Instance}}">
-                                                <TextBlock Style="{StaticResource TagBadgeTextStyle}">
+                                                    <TextBlock Style="{StaticResource TagBadgeTextStyle}">
                                                     <Run Text="Retry ×" />
                                                     <Run Text="{Binding Step.RetryCount, Mode=OneWay}" />
-                                                </TextBlock>
-                                            </Border>
-                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                    </TextBlock>
+                                                </Border>
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                     Visibility="{Binding Step.FallbackLocator, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
-                                                <TextBlock Text="Self-healing" Style="{StaticResource TagBadgeTextStyle}" />
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0">
+                                                    <TextBlock Text="Self-healing" Style="{StaticResource TagBadgeTextStyle}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0">
                                             <Run Text="Címke:" />
                                             <Run Text="{Binding Step.Label, Mode=OneWay}" FontWeight="SemiBold" />
-                                        </TextBlock>
-                                        <TextBlock Style="{StaticResource SubtleTextStyle}"
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Step.Note}" Style="{StaticResource SubtleTextStyle}"
+                                                   FontStyle="Italic" TextWrapping="Wrap"
+                                                   Visibility="{Binding Step.Note, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+                                            <TextBlock Style="{StaticResource SubtleTextStyle}"
                                                    Visibility="{Binding Step.OnSuccessGoToLabel, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
                                             <Run Text="Siker → ugrás:" />
                                             <Run Text="{Binding Step.OnSuccessGoToLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Success}" />
-                                        </TextBlock>
-                                        <TextBlock Style="{StaticResource SubtleTextStyle}"
+                                            </TextBlock>
+                                            <TextBlock Style="{StaticResource SubtleTextStyle}"
                                                    Visibility="{Binding Step.OnFailureGoToLabel, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
                                             <Run Text="Hiba → ugrás:" />
                                             <Run Text="{Binding Step.OnFailureGoToLabel, Mode=OneWay}" FontWeight="SemiBold" Foreground="{StaticResource Brush.Danger}" />
-                                        </TextBlock>
-                                        <TextBlock Text="{Binding Message}" Style="{StaticResource SubtleTextStyle}"
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding Message}" Style="{StaticResource SubtleTextStyle}"
                                                    Foreground="{StaticResource Brush.Danger}"
                                                    Visibility="{Binding Message, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
-                                    </StackPanel>
+                                        </StackPanel>
                                     </Border>
 
                                     <Border Grid.Column="2" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0">
