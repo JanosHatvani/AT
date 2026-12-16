@@ -119,8 +119,13 @@
                                                     <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}" Margin="0,0,8,4">
                                                         <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource TagBadgeTextStyle}" />
                                                     </Border>
-                                                    <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Success}" Margin="0,0,8,4">
+                                                    <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Success}" Margin="0,0,8,4"
+                                                            Visibility="{Binding IsPack, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}">
                                                         <TextBlock Text="{Binding CategoryLabel}" Style="{StaticResource TagBadgeTextStyle}" />
+                                                    </Border>
+                                                    <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}" Margin="0,0,8,4"
+                                                            Visibility="{Binding IsPack, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                                        <TextBlock Text="Csomag" Style="{StaticResource TagBadgeTextStyle}" />
                                                     </Border>
                                                     <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.TextMuted}" Margin="0,0,8,4">
                                                         <TextBlock Text="{Binding CadenceLabel}" Style="{StaticResource TagBadgeTextStyle}" />
@@ -134,8 +139,8 @@
                                                 <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,6,0,0" TextWrapping="Wrap">
                                                     <Run Text="{Binding ScheduleDetailText, Mode=OneWay}" />
                                                     <Run Text=" · " />
-                                                    <Run Text="{Binding StepCount, Mode=OneWay}" />
-                                                    <Run Text=" lépés · Következő futás: " />
+                                                    <Run Text="{Binding ContentText, Mode=OneWay}" />
+                                                    <Run Text=" · Következő futás: " />
                                                     <Run Text="{Binding NextRunText, Mode=OneWay}" FontWeight="SemiBold" />
                                                 </TextBlock>
                                             </StackPanel>
@@ -170,6 +175,9 @@
                                         <TextBlock Text="Utolsó futás:" Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,8">
                                             <Run Text="{Binding LastRunText, Mode=OneWay}" FontWeight="SemiBold" />
                                         </TextBlock>
+
+                                        <TextBlock Text="{Binding PackInfoText}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap"
+                                                   Visibility="{Binding IsPack, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
 
                                         <ItemsControl ItemsSource="{Binding Steps}">
                                             <ItemsControl.ItemTemplate>

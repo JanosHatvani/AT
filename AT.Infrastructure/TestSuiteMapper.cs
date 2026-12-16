@@ -29,6 +29,14 @@ public sealed class TestSuiteFile
     [XmlElement("Description")]
     public string? Description { get; set; }
 
+    /// <summary>A teszt változói (számlálók, dátum/idő, véletlen stb.) — lásd TestVariable.
+    /// Régi fájloknál hiányzik, ilyenkor üres lista.</summary>
+    [XmlArray("Variables")]
+    [XmlArrayItem("Variable")]
+    public List<TestVariableDto> Variables { get; set; } = new();
+
+    public bool ShouldSerializeVariables() => Variables.Count > 0;
+
     [XmlAttribute("savedAtUtc")]
     public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
 
@@ -37,6 +45,38 @@ public sealed class TestSuiteFile
 
     [XmlElement("Step")]
     public List<TestStepDto> Steps { get; set; } = new();
+}
+
+/// <summary>Egy teszt-változó XML-reprezentációja — lásd TestVariable.</summary>
+public sealed class TestVariableDto
+{
+    [XmlAttribute("name")]
+    public string Name { get; set; } = "";
+
+    [XmlAttribute("type")]
+    public TestVariableType Type { get; set; }
+
+    [XmlAttribute("prefix")]
+    public string? Prefix { get; set; }
+
+    [XmlAttribute("suffix")]
+    public string? Suffix { get; set; }
+
+    /// <summary>Számláló: a következő futásnál használandó szám.</summary>
+    [XmlAttribute("next")]
+    public long NextValue { get; set; } = 1;
+
+    [XmlAttribute("padding")]
+    public int Padding { get; set; }
+
+    [XmlAttribute("format")]
+    public string? Format { get; set; }
+
+    [XmlAttribute("length")]
+    public int Length { get; set; } = 6;
+
+    [XmlAttribute("fixedValue")]
+    public string? FixedValue { get; set; }
 }
 
 /// <summary>Egy lépés XML-re szabott, szabadon szerializálható mása (a TestStep "required"/"init" tagjai nélkül).</summary>
@@ -156,6 +196,32 @@ public sealed class TestStepDto
 
 public static class TestSuiteMapper
 {
+    public static TestVariableDto ToDto(TestVariable v) => new()
+    {
+        Name = v.Name,
+        Type = v.Type,
+        Prefix = v.Prefix,
+        Suffix = v.Suffix,
+        NextValue = v.NextValue,
+        Padding = v.Padding,
+        Format = v.Format,
+        Length = v.Length,
+        FixedValue = v.FixedValue
+    };
+
+    public static TestVariable ToVariable(TestVariableDto dto) => new()
+    {
+        Name = dto.Name,
+        Type = dto.Type,
+        Prefix = dto.Prefix,
+        Suffix = dto.Suffix,
+        NextValue = dto.NextValue,
+        Padding = dto.Padding,
+        Format = dto.Format,
+        Length = dto.Length,
+        FixedValue = dto.FixedValue
+    };
+
     public static TestStepDto ToDto(TestStep step) => new()
     {
         Id = step.Id,

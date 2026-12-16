@@ -1,0 +1,307 @@
+<UserControl x:Class="AT.App.Views.TestPacksView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:AT.App.Converters">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+        <SolidColorBrush x:Key="GridLineBrush" Color="#40808080" />
+
+        <Style x:Key="TagBadgeStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="TagBadgeTextStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtleTextStyle}">
+            <Setter Property="Margin" Value="0,12,0,4" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
+        <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,16" TextWrapping="Wrap" />
+
+        <!-- ===================== LISTA ===================== -->
+        <StackPanel Visibility="{Binding IsListMode, Converter={StaticResource BoolToVisibilityConverter}}">
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="+ Új csomag" Style="{StaticResource PrimaryButtonStyle}"
+                        Command="{Binding NewPackCommand}" IsEnabled="{Binding CanEditOrRun}" Margin="0,0,8,0" />
+                <Button Grid.Column="1" Content="Frissítés" Style="{StaticResource GhostButtonStyle}"
+                        Command="{Binding LoadCommand}" IsEnabled="{Binding CanEditOrRun}" />
+            </Grid>
+
+            <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,10,0,12" TextWrapping="Wrap">
+                <Run Text="Mappa:" />
+                <Run Text="{Binding FolderPath, Mode=OneWay}" FontWeight="SemiBold" />
+            </TextBlock>
+
+            <TextBlock Text="{Binding ProblemsText}" TextWrapping="Wrap" Margin="0,0,0,12"
+                       Foreground="{StaticResource Brush.Danger}" Style="{StaticResource SubtleTextStyle}"
+                       Visibility="{Binding ProblemsText, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+
+            <!-- Futás állapota -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12"
+                    Visibility="{Binding IsRunning, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding ProgressText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{StaticResource Brush.TextPrimary}" />
+                    <Button Grid.Column="1" Content="Leállítás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding StopRunCommand}" />
+                </Grid>
+            </Border>
+
+            <!-- Legutóbbi futtatás eredménye -->
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12"
+                    Visibility="{Binding HasRunLines, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel>
+                    <TextBlock Text="Legutóbbi futtatás" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Text="{Binding RunSummary}" Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,8" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding RunLines}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource GridLineBrush}" BorderThickness="0,1,0,0">
+                                    <Grid Margin="0,7">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="28" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Icon}" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFailure}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap"
+                                                       Visibility="{Binding Detail, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap"
+                       Text="Még nincs tesztcsomag. Az „+ Új csomag” gombbal tudsz létrehozni egyet a mentett tesztekből."
+                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <ItemsControl ItemsSource="{Binding Items}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.TextMuted}">
+                                                <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource TagBadgeTextStyle}" />
+                                            </Border>
+                                            <TextBlock Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center">
+                                                <Run Text="{Binding TestCountText, Mode=OneWay}" />
+                                                <Run Text="·" />
+                                                <Run Text="{Binding OptionsText, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,10,0,0"
+                                                   Visibility="{Binding Description, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                        <Button Content="Futtatás" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0"
+                                                Command="{Binding DataContext.RunPackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Ütemezés" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                                IsEnabled="{Binding DataContext.CanEditOrRun, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Command="{Binding DataContext.SchedulePackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Szerkesztés" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                                IsEnabled="{Binding DataContext.CanEditOrRun, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Command="{Binding DataContext.EditPackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Törlés" Style="{StaticResource GhostButtonStyle}"
+                                                IsEnabled="{Binding DataContext.CanEditOrRun, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                Command="{Binding DataContext.DeletePackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Tests}" Margin="0,12,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource GridLineBrush}" BorderThickness="0,1,0,0">
+                                                <Grid Margin="0,7">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="32" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Number}" Foreground="{StaticResource Brush.TextMuted}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
+        <!-- ===================== SZERKESZTŐ ===================== -->
+        <Border Style="{StaticResource CardStyle}"
+                Visibility="{Binding IsEditing, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <TextBlock Text="{Binding EditorTitle}" Style="{StaticResource SectionTitleStyle}" />
+
+                <TextBlock Text="Név" Style="{StaticResource FieldLabelStyle}" />
+                <TextBox Text="{Binding EditName, UpdateSourceTrigger=PropertyChanged}" />
+
+                <TextBlock Text="Leírás (opcionális, max. 500 karakter)" Style="{StaticResource FieldLabelStyle}" />
+                <TextBox Text="{Binding EditDescription, UpdateSourceTrigger=PropertyChanged}"
+                         MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="56" MaxHeight="110" VerticalScrollBarVisibility="Auto" />
+
+                <Grid Margin="0,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260" />
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Modul" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox ItemsSource="{Binding TargetOptions}"
+                                  SelectedValuePath="Target" SelectedValue="{Binding EditTarget}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2"
+                                Visibility="{Binding IsEditTargetWeb, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Text="Böngésző" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox ItemsSource="{Binding AvailableBrowsers}" SelectedItem="{Binding EditBrowser}" />
+                    </StackPanel>
+                </Grid>
+
+                <CheckBox Content="Ha egy teszt hibára fut, a csomag folytatódik a következővel" Margin="0,14,0,0"
+                          IsChecked="{Binding EditContinueOnFailure}" />
+
+                <TextBlock Text="Tesztek a csomagban (futtatási sorrendben)" Style="{StaticResource FieldLabelStyle}" Margin="0,18,0,6" />
+
+                <ItemsControl ItemsSource="{Binding EditTests}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource GridLineBrush}" BorderThickness="0,1,0,0">
+                                <Grid Margin="0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Number}" VerticalAlignment="Center" Foreground="{StaticResource Brush.TextMuted}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" VerticalAlignment="Center" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                        <Button Content="▲" Style="{StaticResource GhostButtonStyle}" Margin="0,0,4,0" ToolTip="Feljebb"
+                                                Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="▼" Style="{StaticResource GhostButtonStyle}" Margin="0,0,4,0" ToolTip="Lejjebb"
+                                                Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="✕" Style="{StaticResource GhostButtonStyle}" ToolTip="Eltávolítás a csomagból"
+                                                Command="{Binding DataContext.RemoveTestCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border BorderBrush="{StaticResource GridLineBrush}" BorderThickness="0,1,0,0" Margin="0,0,0,0" Padding="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox ItemsSource="{Binding AvailableTests}"
+                                  SelectedItem="{Binding SelectedAvailableTest}" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Grid.Column="1" Content="Hozzáadás" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding AddTestCommand}" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <TextBlock Text="Itt a kiválasztott modul még nem szereplő mentett tesztjei jelennek meg." Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,0" />
+
+                <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                    <Button Content="Mentés" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SavePackCommand}" Margin="0,0,8,0" />
+                    <Button Content="Mégse" Style="{StaticResource GhostButtonStyle}" Command="{Binding CancelEditCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

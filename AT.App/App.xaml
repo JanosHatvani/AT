@@ -34,6 +34,9 @@
             <DataTemplate DataType="{x:Type vm:SavedTestsViewModel}">
                 <views:SavedTestsView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:TestPacksViewModel}">
+                <views:TestPacksView />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
                 <views:HistoryView />
             </DataTemplate>

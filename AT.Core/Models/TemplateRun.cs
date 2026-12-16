@@ -1,0 +1,260 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace AT.Core.Models;
+
+/// <summary>
+/// Egyetlen teszt-futtatás "sablon-kontextusa": a lépések szövegében lévő {{név}} helyőrzőket
+/// helyettesíti be. Az értékek futásonként EGYSZER készülnek el (pl. egy számláló az egész
+/// futás alatt ugyanazt az értéket adja, akárhány lépésben szerepel), a futás végén pedig a
+/// CounterNextValues adja meg a számlálók új állását, amit a hívó visszamentet az XML-be.
+///
+/// Beépített (definíció nélkül is használható) helyőrzők:
+///   {{datum}} / {{datum:formátum}}       pl. 20261216
+///   {{ido}} / {{ido:formátum}}           pl. 221530
+///   {{datumido}} / {{datumido:formátum}} pl. 20261216_221530
+///   {{uuid}} / {{uuid:hossz}}            egyedi azonosító
+///   {{veletlen}} / {{veletlen:hossz}}    véletlen betűk+számok (alapból 6)
+///   {{szam:hossz}}                       véletlen számjegyek
+/// Ha egy teszt-változó neve megegyezik egy beépítettével, a teszt-változó az erősebb.
+/// </summary>
+public sealed class TemplateRun
+{
+    private static readonly Regex TokenRegex = new(
+        @"\{\{\s*([\p{L}\p{N}_]+)\s*(?::\s*([^{}]*?))?\s*\}\}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly HashSet<string> BuiltInNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "datum", "ido", "datumido", "uuid", "veletlen", "szam"
+    };
+
+    private const string AlphaNumeric = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    private readonly Dictionary<string, TestVariable> _variables;
+    private readonly Dictionary<string, string> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, long> _counterNext = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DateTime _now;
+
+    public TemplateRun(IEnumerable<TestVariable> variables, DateTime? now = null)
+    {
+        _variables = new Dictionary<string, TestVariable>(StringComparer.OrdinalIgnoreCase);
+        foreach (var v in variables)
+        {
+            if (!string.IsNullOrWhiteSpace(v.Name))
+                _variables.TryAdd(v.Name.Trim(), v);
+        }
+
+        _now = now ?? DateTime.Now;
+    }
+
+    /// <summary>A futás során felhasznált számlálók új ("következő") értéke, név szerint.</summary>
+    public IReadOnlyDictionary<string, long> CounterNextValues => _counterNext;
+
+    /// <summary>Behelyettesíti a szövegben lévő helyőrzőket. Ismeretlen helyőrzőt változatlanul hagy.</summary>
+    public string? Resolve(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{{", StringComparison.Ordinal))
+            return text;
+
+        return TokenRegex.Replace(text, m =>
+        {
+            var name = m.Groups[1].Value;
+            var arg = m.Groups[2].Success ? m.Groups[2].Value : null;
+
+            // Egységes kulcs: a szóköz-eltérések ({{ név }} vs {{név}}) ne adjanak más értéket.
+            var key = _variables.ContainsKey(name)
+                ? "var|" + name.ToLowerInvariant()
+                : name.ToLowerInvariant() + "|" + (arg ?? "");
+            if (_cache.TryGetValue(key, out var cached))
+                return cached;
+
+            var value = ResolveToken(name, arg);
+            if (value is null)
+                return m.Value; // ismeretlen — marad az eredeti szöveg
+
+            _cache[key] = value;
+            return value;
+        });
+    }
+
+    /// <summary>
+    /// A lépés másolatát adja vissza behelyettesített Value/Locator/TargetLocator/FallbackLocator
+    /// mezőkkel. Ha nincs benne helyőrző, magát az eredeti lépést adja vissza (nincs másolás).
+    /// Az eredeti lépés sosem módosul — a lépéslistában és a mentett XML-ben a {{név}} marad.
+    /// </summary>
+    public TestStep ResolveStep(TestStep step)
+    {
+        if (!HasToken(step))
+            return step;
+
+        var clone = CloneStep(step);
+        clone.Value = Resolve(step.Value);
+        clone.Locator = Resolve(step.Locator);
+        clone.TargetLocator = Resolve(step.TargetLocator);
+        clone.FallbackLocator = Resolve(step.FallbackLocator);
+        return clone;
+    }
+
+    /// <summary>Egyetlen változó mintaértéke az előnézethez — nem fogyaszt számlálót.</summary>
+    public static string Preview(TestVariable variable)
+    {
+        if (string.IsNullOrWhiteSpace(variable.Name))
+            return "";
+
+        var run = new TemplateRun(new[] { variable });
+        return run.Resolve("{{" + variable.Name.Trim() + "}}") ?? "";
+    }
+
+    /// <summary>Azon helyőrző-nevek, amelyek sem a megadott változók, sem a beépítettek között nincsenek.</summary>
+    public static IReadOnlyList<string> FindUnknownVariables(IEnumerable<TestStep> steps, IEnumerable<TestVariable> variables)
+    {
+        var known = new HashSet<string>(
+            variables.Where(v => !string.IsNullOrWhiteSpace(v.Name)).Select(v => v.Name.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+
+        var unknown = new List<string>();
+        foreach (var step in steps)
+        {
+            foreach (var text in new[] { step.Value, step.Locator, step.TargetLocator, step.FallbackLocator })
+            {
+                if (string.IsNullOrEmpty(text))
+                    continue;
+
+                foreach (Match m in TokenRegex.Matches(text))
+                {
+                    var name = m.Groups[1].Value;
+                    if (!known.Contains(name) && !BuiltInNames.Contains(name)
+                        && !unknown.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        unknown.Add(name);
+                    }
+                }
+            }
+        }
+
+        return unknown;
+    }
+
+    public static bool IsValidName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return false;
+
+        foreach (var c in name.Trim())
+        {
+            if (!(char.IsLetterOrDigit(c) || c == '_'))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool HasToken(TestStep s) =>
+        (s.Value?.Contains("{{", StringComparison.Ordinal) ?? false)
+        || (s.Locator?.Contains("{{", StringComparison.Ordinal) ?? false)
+        || (s.TargetLocator?.Contains("{{", StringComparison.Ordinal) ?? false)
+        || (s.FallbackLocator?.Contains("{{", StringComparison.Ordinal) ?? false);
+
+    private string? ResolveToken(string name, string? arg)
+    {
+        if (_variables.TryGetValue(name, out var variable))
+            return BuildValue(variable);
+
+        return name.ToLowerInvariant() switch
+        {
+            "datum" => FormatDate(arg, "yyyyMMdd"),
+            "ido" => FormatDate(arg, "HHmmss"),
+            "datumido" => FormatDate(arg, "yyyyMMdd_HHmmss"),
+            "uuid" => Uuid(ParseLength(arg, 32)),
+            "veletlen" => RandomText(ParseLength(arg, 6), AlphaNumeric),
+            "szam" => RandomText(ParseLength(arg, 6), "0123456789"),
+            _ => null
+        };
+    }
+
+    private string BuildValue(TestVariable v)
+    {
+        var core = v.Type switch
+        {
+            TestVariableType.Counter => NextCounter(v),
+            TestVariableType.DateTime => FormatDate(v.Format, "yyyyMMddHHmmss"),
+            TestVariableType.Random => RandomText(Math.Clamp(v.Length, 1, 200), AlphaNumeric),
+            TestVariableType.RandomNumber => RandomText(Math.Clamp(v.Length, 1, 200), "0123456789"),
+            TestVariableType.Uuid => Guid.NewGuid().ToString("N"),
+            TestVariableType.Fixed => v.FixedValue ?? "",
+            _ => ""
+        };
+
+        return v.Type == TestVariableType.Fixed ? core : (v.Prefix ?? "") + core + (v.Suffix ?? "");
+    }
+
+    private string NextCounter(TestVariable v)
+    {
+        // Egy futáson belül minden hivatkozás ugyanazt a számot kapja (a _cache gondoskodik róla),
+        // de a számláló csak egyszer lép: a következő futás a "használt + 1"-gyel indul.
+        var current = v.NextValue;
+        _counterNext[v.Name.Trim()] = current + 1;
+        var text = current.ToString(CultureInfo.InvariantCulture);
+        return v.Padding > 0 ? text.PadLeft(Math.Min(v.Padding, 40), '0') : text;
+    }
+
+    private string FormatDate(string? format, string fallback)
+    {
+        var f = string.IsNullOrWhiteSpace(format) ? fallback : format.Trim();
+        try
+        {
+            return _now.ToString(f, CultureInfo.InvariantCulture);
+        }
+        catch (FormatException)
+        {
+            return _now.ToString(fallback, CultureInfo.InvariantCulture);
+        }
+    }
+
+    private static int ParseLength(string? arg, int fallback) =>
+        int.TryParse(arg, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n > 0
+            ? Math.Min(n, 200)
+            : fallback;
+
+    private static string Uuid(int length)
+    {
+        var sb = new StringBuilder();
+        while (sb.Length < length)
+            sb.Append(Guid.NewGuid().ToString("N"));
+        return sb.ToString(0, Math.Min(length, sb.Length));
+    }
+
+    private static string RandomText(int length, string alphabet)
+    {
+        var chars = new char[length];
+        for (var i = 0; i < length; i++)
+            chars[i] = alphabet[Random.Shared.Next(alphabet.Length)];
+        return new string(chars);
+    }
+
+    private static TestStep CloneStep(TestStep s) => new()
+    {
+        Id = s.Id,
+        Name = s.Name,
+        Target = s.Target,
+        Action = s.Action,
+        Locator = s.Locator,
+        LocatorType = s.LocatorType,
+        Value = s.Value,
+        TargetLocator = s.TargetLocator,
+        TargetLocatorType = s.TargetLocatorType,
+        ElementIndex = s.ElementIndex,
+        TimeoutSeconds = s.TimeoutSeconds,
+        ContinueOnError = s.ContinueOnError,
+        Skip = s.Skip,
+        RetryCount = s.RetryCount,
+        FallbackLocator = s.FallbackLocator,
+        FallbackLocatorType = s.FallbackLocatorType,
+        Label = s.Label,
+        OnSuccessGoToLabel = s.OnSuccessGoToLabel,
+        OnFailureGoToLabel = s.OnFailureGoToLabel,
+        Note = s.Note
+    };
+}

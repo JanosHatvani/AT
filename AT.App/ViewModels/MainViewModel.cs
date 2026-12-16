@@ -35,6 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsDesktopActive => CurrentViewModel is DesktopTestViewModel;
     public bool IsMobileActive => CurrentViewModel is MobileTestViewModel;
     public bool IsSavedTestsActive => CurrentViewModel is SavedTestsViewModel;
+    public bool IsTestPacksActive => CurrentViewModel is TestPacksViewModel;
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
@@ -87,6 +88,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDesktopActive));
         OnPropertyChanged(nameof(IsMobileActive));
         OnPropertyChanged(nameof(IsSavedTestsActive));
+        OnPropertyChanged(nameof(IsTestPacksActive));
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));
@@ -108,6 +110,10 @@ public sealed partial class MainViewModel : ObservableObject
         // frissen mentett tesztek azonnal megjelennek, külön frissítés nélkül.
         if (viewModel is SavedTestsViewModel savedTestsViewModel)
             savedTestsViewModel.LoadItemsCommand.Execute(null);
+
+        // A Tesztcsomagok nézet is minden odalátogatáskor újratölti a csomagokat és a mentett teszteket.
+        if (viewModel is TestPacksViewModel testPacksViewModel && !testPacksViewModel.IsEditing)
+            testPacksViewModel.LoadCommand.Execute(null);
 
         // A Mobil nézetre navigáláskor (akár telepítettük most az SDK-t, akár korábban
         // már megvolt, akár a felhasználó "Nem"-et választott) frissítjük az SDK-állapot

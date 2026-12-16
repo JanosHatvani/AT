@@ -1,5 +1,7 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using AT.App.Models;
 using AT.Infrastructure;
 
 namespace AT.App.Services;
@@ -44,6 +46,9 @@ public sealed class SchedulerService : ISchedulerService
     private readonly DispatcherTimer _timer;
     private readonly IScheduledTaskService _scheduledTaskService;
     private readonly ITestExecutionService _executionService;
+    private readonly ITestPackService _packService;
+    private readonly IPackRunService _packRunService;
+    private readonly INotificationService _notificationService;
 
     // Azok a modulok, amelyeken a felhasználó épp kézzel futtat (lásd SetModuleBusy), és a
     // hozzájuk tartozó megszakító visszahívások.
@@ -72,10 +77,18 @@ public sealed class SchedulerService : ISchedulerService
     // Igaz, amíg egy ütemezett feladat fut — ilyenkor semmi más ütemezett nem indul el.
     private bool _isRunningScheduledTask;
 
-    public SchedulerService(IScheduledTaskService scheduledTaskService, ITestExecutionService executionService)
+    public SchedulerService(
+        IScheduledTaskService scheduledTaskService,
+        ITestExecutionService executionService,
+        ITestPackService packService,
+        IPackRunService packRunService,
+        INotificationService notificationService)
     {
         _scheduledTaskService = scheduledTaskService;
         _executionService = executionService;
+        _packService = packService;
+        _packRunService = packRunService;
+        _notificationService = notificationService;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
         _timer.Tick += async (_, _) => await CheckDueTasksAsync();
@@ -252,7 +265,10 @@ public sealed class SchedulerService : ISchedulerService
 
             try
             {
-                await _executionService.RunAsync(next.Task.Name, next.Task.Target, next.Task.Steps, next.Task.CategoryId, next.Task.Browser);
+                if (!string.IsNullOrWhiteSpace(next.Task.PackFileName))
+                    await RunPackTaskAsync(next.Task);
+                else
+                    await _executionService.RunAsync(next.Task.Name, next.Task.Target, next.Task.Steps, next.Task.CategoryId, next.Task.Browser);
             }
             catch
             {
@@ -265,6 +281,30 @@ public sealed class SchedulerService : ISchedulerService
             }
             // A ciklus a következő várakozó feladattal folytatódik.
         }
+    }
+
+    // Tesztcsomag-típusú ütemezett feladat: a csomag tesztjeit sorban, egymás után futtatja
+    // (a csomag saját hibakezelési beállítása szerint). Az egész csomag EGY várólista-elem, így
+    // a soros futtatás szabálya változatlan: amíg a csomag fut, más ütemezett feladat nem indul.
+    private async Task RunPackTaskAsync(ScheduledTask task)
+    {
+        var loaded = await _packService.LoadAllAsync();
+        var pack = loaded.Packs.FirstOrDefault(p =>
+            string.Equals(Path.GetFileName(p.FilePath), task.PackFileName, StringComparison.OrdinalIgnoreCase));
+
+        if (pack is null)
+        {
+            _notificationService.Show(
+                $"Az ütemezett tesztcsomag nem található: {task.Name} ({task.PackFileName}). Lehet, hogy törölték vagy átnevezték.",
+                NotificationType.Error);
+            return;
+        }
+
+        var result = await _packRunService.RunAsync(pack, progress: null, shouldAbort: null, isScheduled: true);
+
+        _notificationService.Show(
+            $"Ütemezett csomag lefutott: {pack.Name} — {result.PassedCount} sikeres, {result.FailedCount} hibás, {result.SkippedCount} kihagyott.",
+            result.HasFailures ? NotificationType.Error : NotificationType.Success);
     }
 
     private static string TargetLabel(AT.Core.Models.AutomationTarget target) => target switch

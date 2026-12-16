@@ -9,7 +9,12 @@ public interface ITestSuiteFileService
     /// <param name="categoryId">A teszt-kategória Id-ja (TestCategory.Id) — a fájl gyökér-
     /// elemének attribútumaként mentődik, ugyanúgy mint a name/target.</param>
     /// <param name="description">A teszt leírása (legfeljebb 500 karakter; hosszabb esetén levágja).</param>
-    Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null);
+    Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null);
+
+    /// <summary>Egy már elmentett teszt-fájlban csak a számlálók "következő érték"-ét írja át
+    /// (név szerint) — a futás végén hívja a nézet, hogy a következő futás új értéket kapjon,
+    /// anélkül hogy a fájl többi (esetleg nem mentett, módosított) részét bármi érintené.</summary>
+    Task UpdateCounterAsync(string filePath, IReadOnlyDictionary<string, long> nextValues);
 
     /// <summary>Betölt egy fájlt, és eldobja, ha az nem a várt modulhoz (expectedTarget) készült.</summary>
     Task<TestSuiteFile> LoadAsync(string filePath, AutomationTarget expectedTarget);
@@ -37,7 +42,7 @@ public sealed class TestSuiteFileService : ITestSuiteFileService
 {
     private static readonly XmlSerializer Serializer = new(typeof(TestSuiteFile));
 
-    public Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null)
+    public Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null)
     {
         var file = new TestSuiteFile
         {
@@ -45,6 +50,7 @@ public sealed class TestSuiteFileService : ITestSuiteFileService
             Name = name,
             CategoryId = categoryId,
             Description = TestDescriptionLimits.Normalize(description),
+            Variables = (variables ?? Enumerable.Empty<TestVariable>()).Select(TestSuiteMapper.ToDto).ToList(),
             SavedAtUtc = DateTime.UtcNow,
             Steps = steps.Select(TestSuiteMapper.ToDto).ToList()
         };
@@ -68,6 +74,34 @@ public sealed class TestSuiteFileService : ITestSuiteFileService
     }
 
     public Task<TestSuiteFile> LoadAnyAsync(string filePath) => Task.FromResult(ReadFile(filePath));
+
+    public Task UpdateCounterAsync(string filePath, IReadOnlyDictionary<string, long> nextValues)
+    {
+        if (nextValues.Count == 0 || !File.Exists(filePath))
+            return Task.CompletedTask;
+
+        var file = ReadFile(filePath);
+        var changed = false;
+
+        foreach (var variable in file.Variables)
+        {
+            if (variable.Type == TestVariableType.Counter
+                && nextValues.TryGetValue(variable.Name, out var next)
+                && variable.NextValue != next)
+            {
+                variable.NextValue = next;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            using var stream = File.Create(filePath);
+            Serializer.Serialize(stream, file);
+        }
+
+        return Task.CompletedTask;
+    }
 
     private static TestSuiteFile ReadFile(string filePath)
     {

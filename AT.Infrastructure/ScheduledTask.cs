@@ -11,6 +11,7 @@ public enum ScheduleCadence
     Monthly
 }
 
+
 /// <summary>
 /// Egy elmentett, ütemezhető tesztfeladat — a hozzá tartozó teljes lépéssor beágyazva
 /// tárolódik (nincs külső XML-fájl-hivatkozás), így az ütemezés önmagában is
@@ -31,6 +32,9 @@ public sealed class ScheduledTask
 
     /// <summary>Melyik modul futtassa (Web / Desktop / Android).</summary>
     public AutomationTarget Target { get; set; }
+
+    /// <summary>Ha ki van töltve, a feladat egy tesztcsomag ütemezése (a csomag fájlneve).</summary>
+    public string? PackFileName { get; set; }
 
     /// <summary>A beágyazott, teljes lépéssor.</summary>
     public List<TestStep> Steps { get; set; } = new();

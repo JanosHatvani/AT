@@ -153,6 +153,13 @@ public partial class MainWindow : Window
         if (e.OriginalSource is DependencyObject source && IsInteractiveElement(source))
             return;
 
+        // Legördülő listák, menük, tooltipek külön "popup-ablakban" élnek: az ottani kattintás
+        // (pl. egy ComboBox elemének kiválasztása) is a főablakig buborékol, de nem a mozgatásra
+        // való — ilyenkor a DragMove elnyelné a kattintást, és a lista nem engedne választani.
+        if (e.OriginalSource is System.Windows.Media.Visual visual
+            && System.Windows.PresentationSource.FromVisual(visual) != System.Windows.PresentationSource.FromVisual(this))
+            return;
+
         try
         {
             DragMove();
@@ -173,6 +180,8 @@ public partial class MainWindow : Window
                 or System.Windows.Controls.Primitives.ScrollBar
                 or System.Windows.Controls.Primitives.Selector
                 or System.Windows.Controls.Primitives.Thumb
+                or System.Windows.Controls.ListBoxItem
+                or System.Windows.Controls.MenuItem
                 or System.Windows.Controls.Slider
                 or System.Windows.Documents.Hyperlink
                 or System.Windows.Controls.Expander

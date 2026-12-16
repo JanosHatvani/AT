@@ -375,6 +375,8 @@ public sealed partial class WebTestViewModel : ObservableObject
         Steps.Clear();
         TestName = "";
         TestDescription = "";
+        Variables.Clear();
+        _currentFilePath = null;
         LoadAvailableCategories();
         _notificationService.Show("Új, üres lépéssor létrehozva.", NotificationType.Info);
     }
@@ -504,6 +506,13 @@ public sealed partial class WebTestViewModel : ObservableObject
     // a futtatás a jelenleg végrehajtott lépés után leáll, hogy az ütemezett feladat indulhasson.
     private bool _abortRequested;
 
+    /// <summary>A teszt változói ({{név}} helyőrzők) — a Változók panel ehhez kötődik.</summary>
+    public TestVariablesViewModel Variables { get; } = new();
+
+    /// <summary>Az utoljára mentett/betöltött teszt-fájl útvonala — a számláló futás utáni
+    /// állását ebbe a fájlba írjuk vissza.</summary>
+    private string? _currentFilePath;
+
     private void RequestAbortFromScheduler()
     {
         _abortRequested = true;
@@ -517,6 +526,21 @@ public sealed partial class WebTestViewModel : ObservableObject
             _notificationService.Show("Válassz kategóriát a teszt futtatása előtt.", NotificationType.Warning);
             return;
         }
+
+        // Változók: a futtatás ELŐTT ellenőrizzük, hogy minden {{helyőrző}} ismert-e — különben
+        // a mezőbe a nyers "{{név}}" szöveg kerülne.
+        var variableModels = Variables.ToModels();
+        var unknownVariables = TemplateRun.FindUnknownVariables(Steps.Select(r => r.Step), variableModels);
+        if (unknownVariables.Count > 0)
+        {
+            _notificationService.Show(
+                "Ismeretlen változó a lépésekben: " + string.Join(", ", unknownVariables.Select(n => "{{" + n + "}}"))
+                + ". Add hozzá a Változók panelen, vagy javítsd a nevet.",
+                NotificationType.Warning);
+            return;
+        }
+
+        var template = new TemplateRun(variableModels);
 
         IsRunning = true;
 
@@ -576,7 +600,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                     attempt++;
                     try
                     {
-                        await _driver.ExecuteStepAsync(row.Step);
+                        await _driver.ExecuteStepAsync(template.ResolveStep(row.Step));
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
                         row.Status = TestStatus.Passed;
@@ -645,10 +669,12 @@ public sealed partial class WebTestViewModel : ObservableObject
         finally
         {
             IsRunning = false;
-
+            
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Web, false);
+
+            await Variables.CommitAsync(template, _currentFilePath, _fileService);
 
             await SaveRunToHistoryAsync(startedAt, DateTime.Now);
         }
@@ -806,7 +832,8 @@ public sealed partial class WebTestViewModel : ObservableObject
 
         try
         {
-            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Web, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription);
+            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Web, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription, Variables.ToModels());
+            _currentFilePath = dialog.FileName;
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
         }
         catch (Exception ex)
@@ -838,6 +865,8 @@ public sealed partial class WebTestViewModel : ObservableObject
 
             TestName = file.Name ?? "";
             TestDescription = file.Description ?? "";
+            Variables.Load(file.Variables.Select(AT.Infrastructure.TestSuiteMapper.ToVariable));
+            _currentFilePath = dialog.FileName;
 
             // A fájlban mentett kategória csak akkor állítható be, ha még mindig létezik
             // és a Web platformon engedélyezett (lásd AvailableCategories) — enélkül egy

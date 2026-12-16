@@ -26,6 +26,8 @@ public partial class App : Application
         services.AddSingleton<AT.Infrastructure.ISettingsService, AT.Infrastructure.SettingsService>();
         services.AddSingleton<AT.Infrastructure.ITestSuiteFileService, AT.Infrastructure.TestSuiteFileService>();
         services.AddSingleton<AT.Infrastructure.ISavedTestsService, AT.Infrastructure.SavedTestsService>();
+        services.AddSingleton<AT.Infrastructure.ITestPackService, AT.Infrastructure.TestPackService>();
+        services.AddSingleton<IPackRunService, PackRunService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
         services.AddSingleton<AT.Infrastructure.ITestReportService, AT.Infrastructure.TestReportService>();
         services.AddSingleton<AT.Infrastructure.ITestCategoryService, AT.Infrastructure.TestCategoryService>();
@@ -72,6 +74,7 @@ public partial class App : Application
         services.AddSingleton<DesktopTestViewModel>();
         services.AddSingleton<MobileTestViewModel>();
         services.AddSingleton<SavedTestsViewModel>();
+        services.AddSingleton<TestPacksViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ScheduledTasksViewModel>();
         services.AddSingleton<SettingsViewModel>();

@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -699,6 +699,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         Steps.Clear();
         TestName = "";
         TestDescription = "";
+        Variables.Clear();
+        _currentFilePath = null;
         LoadAvailableCategories();
         _notificationService.Show("Új, üres lépéssor létrehozva.", NotificationType.Info);
     }
@@ -827,6 +829,13 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     // a futtatás a jelenleg végrehajtott lépés után leáll, hogy az ütemezett feladat indulhasson.
     private bool _abortRequested;
 
+    /// <summary>A teszt változói ({{név}} helyőrzők) — a Változók panel ehhez kötődik.</summary>
+    public TestVariablesViewModel Variables { get; } = new();
+
+    /// <summary>Az utoljára mentett/betöltött teszt-fájl útvonala — a számláló futás utáni
+    /// állását ebbe a fájlba írjuk vissza.</summary>
+    private string? _currentFilePath;
+
     private void RequestAbortFromScheduler()
     {
         _abortRequested = true;
@@ -854,6 +863,21 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         // Frissen olvassuk a Beállításokból, hogy egy utólag módosított PIN is érvényesüljön.
         _driver.UnlockPin = _settingsService.Current.PhoneUnlockPin;
+
+        // Változók: a futtatás ELŐTT ellenőrizzük, hogy minden {{helyőrző}} ismert-e — különben
+        // a mezőbe a nyers "{{név}}" szöveg kerülne.
+        var variableModels = Variables.ToModels();
+        var unknownVariables = TemplateRun.FindUnknownVariables(Steps.Select(r => r.Step), variableModels);
+        if (unknownVariables.Count > 0)
+        {
+            _notificationService.Show(
+                "Ismeretlen változó a lépésekben: " + string.Join(", ", unknownVariables.Select(n => "{{" + n + "}}"))
+                + ". Add hozzá a Változók panelen, vagy javítsd a nevet.",
+                NotificationType.Warning);
+            return;
+        }
+
+        var template = new TemplateRun(variableModels);
 
         IsRunning = true;
 
@@ -918,7 +942,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                     attempt++;
                     try
                     {
-                        var result = await _driver.ExecuteStepAsync(row.Step);
+                        var result = await _driver.ExecuteStepAsync(template.ResolveStep(row.Step));
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
                         row.Status = TestStatus.Passed;
@@ -1001,10 +1025,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         finally
         {
             IsRunning = false;
-
+            
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);
+
+            await Variables.CommitAsync(template, _currentFilePath, _fileService);
 
             await SaveRunToHistoryAsync(startedAt, DateTime.Now);
         }
@@ -1162,7 +1188,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         try
         {
-            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription);
+            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription, Variables.ToModels());
+            _currentFilePath = dialog.FileName;
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
         }
         catch (Exception ex)
@@ -1194,6 +1221,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
             TestName = file.Name ?? "";
             TestDescription = file.Description ?? "";
+            Variables.Load(file.Variables.Select(AT.Infrastructure.TestSuiteMapper.ToVariable));
+            _currentFilePath = dialog.FileName;
 
             LoadAvailableCategories();
             if (!string.IsNullOrWhiteSpace(file.CategoryId) && AvailableCategories.Any(c => c.Id == file.CategoryId))

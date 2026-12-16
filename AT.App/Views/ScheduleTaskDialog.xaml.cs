@@ -69,11 +69,15 @@ public partial class ScheduleTaskDialog : Window
     // vissza be a feladatot, ha az ki volt kapcsolva)
     private readonly ScheduledTask? _editingTask;
 
+    // Ha ki van töltve, a feladat egy TESZTCSOMAG ütemezése (a csomag fájlneve) — ilyenkor a
+    // lépéssor üres, és a lépés-ellenőrzés kimarad (a csomag tesztjei futáskor töltődnek be).
+    private readonly string? _packFileName;
+
     public DialogState State { get; } = new();
 
     public ScheduledTask? Result { get; private set; }
 
-    private ScheduleTaskDialog(string testName, string categoryId, AutomationTarget target, IReadOnlyList<TestStep> steps, BrowserType? browser, ScheduledTask? editingTask)
+    private ScheduleTaskDialog(string testName, string categoryId, AutomationTarget target, IReadOnlyList<TestStep> steps, BrowserType? browser, ScheduledTask? editingTask, string? packFileName = null)
     {
         _testName = testName;
         _categoryId = categoryId;
@@ -81,6 +85,7 @@ public partial class ScheduleTaskDialog : Window
         _steps = steps;
         _browser = browser;
         _editingTask = editingTask;
+        _packFileName = packFileName ?? editingTask?.PackFileName;
 
         InitializeComponent();
         DataContext = State;
@@ -115,6 +120,22 @@ public partial class ScheduleTaskDialog : Window
     public static ScheduledTask? Show(Window owner, string testName, string categoryId, AutomationTarget target, IReadOnlyList<TestStep> steps, BrowserType? browser = null)
     {
         var dialog = new ScheduleTaskDialog(testName, categoryId, target, steps, browser, editingTask: null) { Owner = owner };
+        dialog.ShowDialog();
+        return dialog.Result;
+    }
+
+
+    // Megnyitja a dialógust modálisan egy TESZTCSOMAG ütemezéséhez. A csomagot fájlnévvel
+    // hivatkozza, a tesztjeit az ütemező futáskor tölti be — így a csomag későbbi módosítása
+    // az ütemezésben is érvényesül.
+
+    public static ScheduledTask? ShowForPack(Window owner, string packFileName, string packName, AutomationTarget target, string? browserName)
+    {
+        BrowserType? browser = null;
+        if (Enum.TryParse<BrowserType>(browserName, ignoreCase: true, out var parsed))
+            browser = parsed;
+
+        var dialog = new ScheduleTaskDialog(packName, "", target, Array.Empty<TestStep>(), browser, editingTask: null, packFileName) { Owner = owner };
         dialog.ShowDialog();
         return dialog.Result;
     }
@@ -157,7 +178,7 @@ public partial class ScheduleTaskDialog : Window
             return false;
         }
 
-        if (_steps.Count == 0)
+        if (_packFileName is null && _steps.Count == 0)
         {
             error = "Nincs felvett lépés — előbb vegyél fel legalább egy lépést a lépéssorba.";
             return false;
@@ -219,6 +240,7 @@ public partial class ScheduleTaskDialog : Window
             CategoryId = _editingTask?.CategoryId ?? _categoryId,
             Target = _target,
             Steps = _steps.ToList(),
+            PackFileName = _packFileName,
             Browser = _editingTask?.Browser ?? _browser?.ToString(),
             Cadence = State.SelectedCadence,
             Hour = hour,

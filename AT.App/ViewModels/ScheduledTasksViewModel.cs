@@ -277,6 +277,13 @@ public sealed class ScheduledTaskRow
 
     public int StepCount => Task.Steps.Count;
 
+    /// <summary>Tesztcsomag-típusú feladat (a lépéssor nem itt, hanem a csomag tesztjeiben van).</summary>
+    public bool IsPack => !string.IsNullOrWhiteSpace(Task.PackFileName);
+
+    public string ContentText => IsPack ? "tesztcsomag" : $"{StepCount} lépés";
+
+    public string PackInfoText => $"Tesztcsomag: {Task.PackFileName} — a tesztek a csomag szerkesztőjében módosíthatók, az ütemezés mindig az aktuális tartalmat futtatja.";
+
     public bool IsEnabled => Task.IsEnabled;
 
     public string LastRunText => Task.LastRunAt.HasValue

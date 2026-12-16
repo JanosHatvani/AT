@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using AT.App.Models;
 using AT.Automation.Desktop;
@@ -22,9 +22,14 @@ public interface ITestExecutionService
     /// BrowserType enum string-alakja. String, nem BrowserType, hogy a hívó (SchedulerService,
     /// ami az AT.Infrastructure-ből kapja a ScheduledTask.Browser stringet) ne függjön az
     /// AT.Automation.Web projekttől.</param>
+    /// <param name="template">Egy előre elkészített sablon-kontextus (a teszt változóival, pl. számlálóval) —
+    /// a hívó a futás után ebből olvassa ki a számlálók új állását. Ha null, csak a beépített
+    /// helyőrzők ({{datum}}, {{uuid}}…) működnek.</param>
+    /// <param name="isScheduled">Igaz (alap): ütemezett futás — riport-email is kimegy és a jelzések
+    /// "Ütemezett…" szöveggel jelennek meg. Hamis: kézi (pl. csomag-) futtatás, email nélkül.</param>
     /// <param name="categoryId">A teszt-kategória Id-ja (TestCategory.Id) — a TestRunRecord-ba
     /// kerül, hogy az Előzmények nézet platform+kategória szerint tudjon szűrni.</param>
-    Task<TestRunRecord> RunAsync(string testName, AutomationTarget target, IReadOnlyList<TestStep> steps, string categoryId, string? browserName = null);
+    Task<TestRunRecord> RunAsync(string testName, AutomationTarget target, IReadOnlyList<TestStep> steps, string categoryId, string? browserName = null, TemplateRun? template = null, bool isScheduled = true);
 }
 
 
@@ -66,7 +71,7 @@ public sealed class TestExecutionService : ITestExecutionService
         _emailNotificationService = emailNotificationService;
     }
 
-    public async Task<TestRunRecord> RunAsync(string testName, AutomationTarget target, IReadOnlyList<TestStep> steps, string categoryId, string? browserName = null)
+    public async Task<TestRunRecord> RunAsync(string testName, AutomationTarget target, IReadOnlyList<TestStep> steps, string categoryId, string? browserName = null, TemplateRun? templateOverride = null, bool isScheduled = true)
     {
         var startedAt = DateTime.Now;
         var screenshotFolder = ResolveRunScreenshotFolder(testName, startedAt);
@@ -82,6 +87,21 @@ public sealed class TestExecutionService : ITestExecutionService
             await StartDriverAsync(target, browserName);
 
             var currentIndex = 0;
+            // Ütemezett futásnál a beépített helyőrzők ({{datum}}, {{ido}}, {{uuid}}, {{veletlen}}…)
+            // működnek. A teszt-szintű változók (számláló stb.) az ütemezett feladatban nincsenek
+            // eltárolva, ezért azok nyers szövegként maradnának — erre figyelmeztetünk.
+            var template = templateOverride ?? new TemplateRun(Array.Empty<TestVariable>());
+            var unresolvedVariables = templateOverride is null
+                ? TemplateRun.FindUnknownVariables(steps, Array.Empty<TestVariable>())
+                : Array.Empty<string>();
+            if (unresolvedVariables.Count > 0)
+            {
+                _notificationService.Show(
+                    "Az ütemezett teszt olyan változókat használ, amelyek itt nem érhetők el: "
+                    + string.Join(", ", unresolvedVariables.Select(n => "{{" + n + "}}")),
+                    NotificationType.Warning);
+            }
+
             var executionCount = 0;
             var hitExecutionLimit = false;
 
@@ -105,7 +125,7 @@ public sealed class TestExecutionService : ITestExecutionService
 
                 var stopwatch = Stopwatch.StartNew();
                 var outcome = await StepRetryExecutor.ExecuteWithRetryAsync(
-                    () => ExecuteStepAsync(target, state.Step),
+                    () => ExecuteStepAsync(target, template.ResolveStep(state.Step)),
                     state.Step.RetryCount);
                 stopwatch.Stop();
 
@@ -184,10 +204,11 @@ public sealed class TestExecutionService : ITestExecutionService
         }
 
         var hasFailed = record.HasFailures || abortReason is not null;
+        var kindLabel = isScheduled ? "Ütemezett teszt" : "Teszt";
         _notificationService.Show(
             hasFailed
-                ? $"Ütemezett teszt lefutott, de hibával: {testName}."
-                : $"Ütemezett teszt sikeresen lefutott: {testName}.",
+                ? $"{kindLabel} lefutott, de hibával: {testName}."
+                : $"{kindLabel} sikeresen lefutott: {testName}.",
             hasFailed ? NotificationType.Error : NotificationType.Success);
 
         // Riport-email: hogy mikor megy ki (csak hiba / mindig / csak siker), azt az
@@ -198,7 +219,10 @@ public sealed class TestExecutionService : ITestExecutionService
 
         try
         {
-            await _emailNotificationService.SendRunReportAsync(record, abortReason);
+            // Kézi (csomag-) futtatásnál nem megy riport-email, ugyanúgy mint a Web/Desktop/Mobil
+            // nézetek kézi futtatásánál.
+            if (isScheduled)
+                await _emailNotificationService.SendRunReportAsync(record, abortReason);
         }
         catch (Exception ex)
         {
