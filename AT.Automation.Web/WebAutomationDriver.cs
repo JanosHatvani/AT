@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using AT.Core.Assertions;
 using AT.Core.Contracts;
 using AT.Core.Models;
 using OpenQA.Selenium;
@@ -446,6 +447,20 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
 
         WebDriverWait Wait() => new(driver, timeout);
 
+        // Azonnali (nem várakozó) elemkeresés az ellenőrző lépésekhez: null, ha nincs ott.
+        IWebElement? ProbeNow()
+        {
+            var found = driver.FindElements(ToBy(RequireLocator(step.Locator), step.LocatorType));
+            return found.Count > elementIndex ? found[elementIndex] : null;
+        }
+
+        // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy): megvárja,
+        // hogy az elem látható / kattintható / stabil legyen, és átmeneti hibánál (takarja egy
+        // másik elem, újrarajzolódott) a timeout-on belül újrapróbálja.
+        void Interact(Action<IWebElement> interaction) => WaitStrategyRunner.Interact<IWebElement>(
+            Element, ProbeElement, interaction, IsRetryableInteractionError,
+            step.WaitStrategy, timeout, message => new WebDriverTimeoutException(message));
+
         switch (action)
         {
             case WebStepAction.Navigate:
@@ -453,41 +468,43 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 break;
 
             case WebStepAction.Click:
-                Element().Click();
+                Interact(webEl => webEl.Click());
                 break;
 
             case WebStepAction.DoubleClick:
-                new Actions(driver).DoubleClick(Element()).Perform();
+                Interact(webEl => new Actions(driver).DoubleClick(webEl).Perform());
                 break;
 
             case WebStepAction.RightClick:
-                new Actions(driver).ContextClick(Element()).Perform();
+                Interact(webEl => new Actions(driver).ContextClick(webEl).Perform());
                 break;
 
             case WebStepAction.SendKeys:
-                Element().SendKeys(step.Value ?? string.Empty);
+                Interact(webEl => webEl.SendKeys(step.Value ?? string.Empty));
                 break;
 
             case WebStepAction.Clear:
-                Element().Clear();
+                Interact(webEl => webEl.Clear());
                 break;
 
             case WebStepAction.Hover:
-                new Actions(driver).MoveToElement(Element()).Perform();
+                Interact(webEl => new Actions(driver).MoveToElement(webEl).Perform());
                 break;
 
             case WebStepAction.SelectByText:
-                new SelectElement(Element()).SelectByText(step.Value ?? string.Empty);
+                Interact(webEl => new SelectElement(webEl).SelectByText(step.Value ?? string.Empty));
                 break;
 
             case WebStepAction.SelectByValue:
-                new SelectElement(Element()).SelectByValue(step.Value ?? string.Empty);
+                Interact(webEl => new SelectElement(webEl).SelectByValue(step.Value ?? string.Empty));
                 break;
 
             case WebStepAction.DragAndDrop:
-                var source = Element();
-                var target = FindElement(driver, RequireLocator(step.TargetLocator), step.TargetLocatorType, timeout);
-                new Actions(driver).DragAndDrop(source, target).Perform();
+                Interact(webSource =>
+                {
+                    var webTarget = FindElement(driver, RequireLocator(step.TargetLocator), step.TargetLocatorType, timeout);
+                    new Actions(driver).DragAndDrop(webSource, webTarget).Perform();
+                });
                 break;
 
             case WebStepAction.Wait:
@@ -537,6 +554,53 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 {
                     var (prop, val) = ParseKeyValue(step.Value);
                     Wait().Until(_ => (Element().GetCssValue(prop) ?? string.Empty).Contains(val));
+                    break;
+                }
+
+            // ===== ELLENŐRZŐ LÉPÉSEK (assert) — a timeout-on belül újrapróbálják, utána AssertionFailedException =====
+            case WebStepAction.AssertText:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(ProbeNow()?.Text, step.Value));
+                break;
+
+            case WebStepAction.AssertTextContains:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(ProbeNow()?.Text, step.Value));
+                break;
+
+            case WebStepAction.AssertVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return AssertionEngine.CheckVisible(el is not null, el is not null && el.Displayed, step.Locator ?? string.Empty);
+                });
+                break;
+
+            case WebStepAction.AssertNotVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return AssertionEngine.CheckNotVisible(el is not null, el is not null && el.Displayed, step.Locator ?? string.Empty);
+                });
+                break;
+
+            case WebStepAction.AssertUrl:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckUrl(driver.Url, step.Value));
+                break;
+
+            case WebStepAction.AssertNumber:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null
+                        ? $"Az elem nem található: {step.Locator}"
+                        : AssertionEngine.CheckNumber(string.IsNullOrWhiteSpace(el.Text) ? el.GetAttribute("value") : el.Text, step.Value);
+                });
+                break;
+
+            case WebStepAction.AssertScreenshot:
+                {
+                    var failure = AssertionEngine.CheckScreenshot(() => ((ITakesScreenshot)driver).GetScreenshot().AsByteArray, step.Value);
+                    if (failure is not null)
+                        throw new AssertionFailedException(failure);
                     break;
                 }
 
@@ -959,6 +1023,25 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         var idx = raw.IndexOf('=');
         return (raw[..idx].Trim(), raw[(idx + 1)..].Trim());
     }
+
+    // A WaitStrategyRunner számára: az elem pillanatnyi állapota; null, ha az elem közben elavult.
+    private static ElementProbe? ProbeElement(IWebElement element)
+    {
+        try
+        {
+            var location = element.Location;
+            var size = element.Size;
+            return new ElementProbe(element.Displayed, element.Enabled, location.X, location.Y, size.Width, size.Height);
+        }
+        catch (StaleElementReferenceException)
+        {
+            return null;
+        }
+    }
+
+    // Átmeneti hibák, amelyeknél érdemes a timeout-on belül újrapróbálni az interakciót.
+    private static bool IsRetryableInteractionError(Exception ex) =>
+        ex is ElementClickInterceptedException or ElementNotInteractableException or StaleElementReferenceException;
 
     private static IWebElement FindElement(IWebDriver driver, string locator, LocatorType type, TimeSpan timeout, int elementIndex = 0)
     {

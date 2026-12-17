@@ -48,5 +48,25 @@ public enum MobileStepAction
     Close,
 
     // Az emulátor teljes leállítása.
-    StopEmulator
+    StopEmulator,
+
+    // ---- Ellenőrző lépések (assert): a timeouton belül újrapróbálnak, utána hibásnak számítanak ----
+
+    /// <summary>Az elem szövege pontosan egyezik az Értékkel (szóközök normalizálva).</summary>
+    AssertText,
+
+    /// <summary>Az elem szövege tartalmazza az Értéket.</summary>
+    AssertTextContains,
+
+    /// <summary>Az elem létezik és látható.</summary>
+    AssertVisible,
+
+    /// <summary>Az elem nem létezik vagy nem látható.</summary>
+    AssertNotVisible,
+
+    /// <summary>Az elem szövegéből kiolvasott szám feltétele az Értékben: &gt;=10, =5, !=0, 10..20</summary>
+    AssertNumber,
+
+    /// <summary>Képernyőkép-összehasonlítás alaplappal — Érték: "név" vagy "név;tolerancia%".</summary>
+    AssertScreenshot
 }

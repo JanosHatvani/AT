@@ -38,12 +38,16 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     public bool HasLastRun => _lastRunRecord is not null;
 
-    private static readonly WebStepAction[] NoLocatorActions = { WebStepAction.Navigate, WebStepAction.Wait };
+    private static readonly WebStepAction[] NoLocatorActions =
+    {
+        WebStepAction.Navigate, WebStepAction.Wait, WebStepAction.AssertUrl, WebStepAction.AssertScreenshot
+    };
     private static readonly WebStepAction[] NoValueActions =
     {
         WebStepAction.Click, WebStepAction.DoubleClick, WebStepAction.RightClick, WebStepAction.Hover,
         WebStepAction.Clear, WebStepAction.WaitVisible, WebStepAction.WaitClickable,
-        WebStepAction.WaitPresent, WebStepAction.WaitAbsent, WebStepAction.DragAndDrop
+        WebStepAction.WaitPresent, WebStepAction.WaitAbsent, WebStepAction.DragAndDrop,
+        WebStepAction.AssertVisible, WebStepAction.AssertNotVisible
     };
 
     public string Title => "Web tesztelés";
@@ -126,6 +130,11 @@ public sealed partial class WebTestViewModel : ObservableObject
     // Hiba esetén ennyiszer próbálja újra a lépést — lásd TestStep.RetryCount.
     [ObservableProperty]
     private int newRetryCount;
+
+    // Várakozási stratégia az elem-interakció előtt — lásd TestStep.WaitStrategy. Új lépéseknél
+    // alapból "Kattintható" (stabilabb tesztek); a régi, betöltött lépéseknél az eredeti érték marad.
+    [ObservableProperty]
+    private WaitStrategy newWaitStrategy = WaitStrategy.Clickable;
 
     // "Self-healing" tartalék lokátor — lásd TestStep.FallbackLocator.
     [ObservableProperty]
@@ -271,6 +280,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             ElementIndex = string.IsNullOrWhiteSpace(NewElementIndex) ? null
                 : (int.TryParse(NewElementIndex, out var parsedIndex) ? parsedIndex : null),
             RetryCount = Math.Max(0, NewRetryCount),
+            WaitStrategy = NewWaitStrategy,
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
@@ -313,6 +323,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewTimeoutSeconds = row.Step.TimeoutSeconds;
         NewElementIndex = row.Step.ElementIndex?.ToString() ?? "";
         NewRetryCount = row.Step.RetryCount;
+        NewWaitStrategy = row.Step.WaitStrategy;
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
@@ -338,6 +349,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewTimeoutSeconds = _defaultTimeoutSeconds;
         NewElementIndex = "";
         NewRetryCount = 0;
+        NewWaitStrategy = WaitStrategy.Clickable;
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
@@ -474,6 +486,12 @@ public sealed partial class WebTestViewModel : ObservableObject
             TargetLocator = original.TargetLocator,
             TargetLocatorType = original.TargetLocatorType,
             TimeoutSeconds = original.TimeoutSeconds,
+            WaitStrategy = original.WaitStrategy,
+            ElementIndex = original.ElementIndex,
+            RetryCount = original.RetryCount,
+            FallbackLocator = original.FallbackLocator,
+            FallbackLocatorType = original.FallbackLocatorType,
+            Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             Skip = original.Skip
         };
@@ -669,7 +687,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         finally
         {
             IsRunning = false;
-            
+
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Web, false);
@@ -1005,6 +1023,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 LocatorType = locatorType,
                 Value = recorded.Value,
                 TimeoutSeconds = _defaultTimeoutSeconds,
+                WaitStrategy = WaitStrategy.Clickable,
                 Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
             };
 
@@ -1159,6 +1178,13 @@ public sealed partial class WebTestViewModel : ObservableObject
         WebStepAction.WaitHasValue => $"Várakozás value-ra → {locator} → {value}",
         WebStepAction.WaitHasCssValue => $"Várakozás CSS-re → {locator} → {value}",
         WebStepAction.WaitHasStyle => $"Várakozás style-ra → {locator} → {value}",
+        WebStepAction.AssertText => $"Ellenőrzés: szöveg = „{value}” → {locator}",
+        WebStepAction.AssertTextContains => $"Ellenőrzés: szöveg tartalmazza „{value}” → {locator}",
+        WebStepAction.AssertVisible => $"Ellenőrzés: látható → {locator}",
+        WebStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
+        WebStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
+        WebStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
+        WebStepAction.AssertUrl => $"Ellenőrzés: URL → {value}",
         _ => action.ToString()
     };
 }

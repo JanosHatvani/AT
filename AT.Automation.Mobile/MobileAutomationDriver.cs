@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using AT.Core.Assertions;
 using AT.Core.Contracts;
 using AT.Core.Models;
 using OpenQA.Selenium;
@@ -1084,22 +1085,34 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
 
         WebDriverWait Wait() => new(driver, timeout);
 
+        // Azonnali (nem várakozó) elemkeresés az ellenőrző lépésekhez: null, ha nincs ott.
+        IWebElement? ProbeNow()
+        {
+            var found = driver.FindElements(ToBy(RequireLocator(step.Locator), step.LocatorType));
+            return found.Count > elementIndex ? found[elementIndex] : null;
+        }
+
+        // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy).
+        void Interact(Action<IWebElement> interaction) => WaitStrategyRunner.Interact<IWebElement>(
+            Element, ProbeElement, interaction, IsRetryableInteractionError,
+            step.WaitStrategy, timeout, message => new WebDriverTimeoutException(message));
+
         switch (action)
         {
             case MobileStepAction.Click:
-                Element().Click();
+                Interact(mobileEl => mobileEl.Click());
                 return null;
 
             case MobileStepAction.LongPress:
-                LongPress(driver, Element());
+                Interact(mobileEl => LongPress(driver, mobileEl));
                 return null;
 
             case MobileStepAction.SendKeys:
-                Element().SendKeys(step.Value ?? string.Empty);
+                Interact(mobileEl => mobileEl.SendKeys(step.Value ?? string.Empty));
                 return null;
 
             case MobileStepAction.Clear:
-                Element().Clear();
+                Interact(mobileEl => mobileEl.Clear());
                 return null;
 
             case MobileStepAction.Swipe:
@@ -1137,6 +1150,49 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 {
                     var (attr, val) = ParseKeyValue(step.Value);
                     Wait().Until(_ => (Element().GetAttribute(attr) ?? string.Empty).Contains(val));
+                    return null;
+                }
+
+            // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
+            case MobileStepAction.AssertText:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(ProbeNow()?.Text, step.Value));
+                return null;
+
+            case MobileStepAction.AssertTextContains:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(ProbeNow()?.Text, step.Value));
+                return null;
+
+            case MobileStepAction.AssertVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return AssertionEngine.CheckVisible(el is not null, el is not null && el.Displayed, step.Locator ?? string.Empty);
+                });
+                return null;
+
+            case MobileStepAction.AssertNotVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return AssertionEngine.CheckNotVisible(el is not null, el is not null && el.Displayed, step.Locator ?? string.Empty);
+                });
+                return null;
+
+            case MobileStepAction.AssertNumber:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null
+                        ? $"Az elem nem található: {step.Locator}"
+                        : AssertionEngine.CheckNumber(el.Text, step.Value);
+                });
+                return null;
+
+            case MobileStepAction.AssertScreenshot:
+                {
+                    var failure = AssertionEngine.CheckScreenshot(() => ((ITakesScreenshot)driver).GetScreenshot().AsByteArray, step.Value);
+                    if (failure is not null)
+                        throw new AssertionFailedException(failure);
                     return null;
                 }
 
@@ -1797,6 +1853,24 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
     /// 0-alapú indexűt adja vissza — ha kevesebb találat van, mint amennyi az index+1
     /// lenne, a WebDriverWait a timeout lejártáig újrapróbálkozik, majd
     /// WebDriverTimeoutException-t dob.</summary>
+    // A WaitStrategyRunner számára: az elem pillanatnyi állapota; null, ha az elem közben elavult.
+    private static ElementProbe? ProbeElement(IWebElement element)
+    {
+        try
+        {
+            var location = element.Location;
+            var size = element.Size;
+            return new ElementProbe(element.Displayed, element.Enabled, location.X, location.Y, size.Width, size.Height);
+        }
+        catch (StaleElementReferenceException)
+        {
+            return null;
+        }
+    }
+
+    private static bool IsRetryableInteractionError(Exception ex) =>
+        ex is ElementClickInterceptedException or ElementNotInteractableException or StaleElementReferenceException;
+
     private IWebElement FindElement(AndroidDriver driver, string locator, LocatorType type, TimeSpan timeout, int elementIndex = 0)
     {
         var wait = new WebDriverWait(driver, timeout);

@@ -36,7 +36,10 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     public bool HasLastRun => _lastRunRecord is not null;
 
     private static readonly DesktopStepAction[] NoLocatorActions =
-        { DesktopStepAction.LaunchApp, DesktopStepAction.AttachToWindow, DesktopStepAction.Wait, DesktopStepAction.Close };
+        {
+            DesktopStepAction.LaunchApp, DesktopStepAction.AttachToWindow, DesktopStepAction.Wait, DesktopStepAction.Close,
+            DesktopStepAction.AssertScreenshot
+        };
 
     private static readonly DesktopStepAction[] NoValueActions =
     {
@@ -44,7 +47,8 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         DesktopStepAction.Hover, DesktopStepAction.Clear, DesktopStepAction.DragAndDrop,
         DesktopStepAction.WaitVisible, DesktopStepAction.WaitEnabled, DesktopStepAction.WaitClickable,
         DesktopStepAction.WaitPresent, DesktopStepAction.WaitAbsent, DesktopStepAction.WaitSelected,
-        DesktopStepAction.Wait, DesktopStepAction.Close
+        DesktopStepAction.Wait, DesktopStepAction.Close,
+        DesktopStepAction.AssertVisible, DesktopStepAction.AssertNotVisible
     };
 
     private static readonly LocatorType[] SupportedLocatorTypes =
@@ -121,6 +125,11 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     // Hiba esetén ennyiszer próbálja újra a lépést — lásd TestStep.RetryCount.
     [ObservableProperty]
     private int newRetryCount;
+
+    // Várakozási stratégia az elem-interakció előtt — lásd TestStep.WaitStrategy. Új lépéseknél
+    // alapból "Kattintható" (stabilabb tesztek); a régi, betöltött lépéseknél az eredeti érték marad.
+    [ObservableProperty]
+    private WaitStrategy newWaitStrategy = WaitStrategy.Clickable;
 
     // "Self-healing" tartalék lokátor — lásd TestStep.FallbackLocator.
     [ObservableProperty]
@@ -266,6 +275,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             ElementIndex = string.IsNullOrWhiteSpace(NewElementIndex) ? null
                 : (int.TryParse(NewElementIndex, out var parsedIndex) ? parsedIndex : null),
             RetryCount = Math.Max(0, NewRetryCount),
+            WaitStrategy = NewWaitStrategy,
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
@@ -308,6 +318,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         NewTimeoutSeconds = row.Step.TimeoutSeconds;
         NewElementIndex = row.Step.ElementIndex?.ToString() ?? "";
         NewRetryCount = row.Step.RetryCount;
+        NewWaitStrategy = row.Step.WaitStrategy;
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
@@ -333,6 +344,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         NewTimeoutSeconds = _defaultTimeoutSeconds;
         NewElementIndex = "";
         NewRetryCount = 0;
+        NewWaitStrategy = WaitStrategy.Clickable;
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
@@ -464,6 +476,12 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             TargetLocator = original.TargetLocator,
             TargetLocatorType = original.TargetLocatorType,
             TimeoutSeconds = original.TimeoutSeconds,
+            WaitStrategy = original.WaitStrategy,
+            ElementIndex = original.ElementIndex,
+            RetryCount = original.RetryCount,
+            FallbackLocator = original.FallbackLocator,
+            FallbackLocatorType = original.FallbackLocatorType,
+            Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             Skip = original.Skip
         };
@@ -661,7 +679,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         finally
         {
             IsRunning = false;
-            
+
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Desktop, false);
@@ -926,6 +944,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     /// Steps ObservableCollection-t.</summary>
     private void OnActionRecorded(TestStep step)
     {
+        step.WaitStrategy = WaitStrategy.Clickable;
         step.Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList());
         Steps.Add(new TestStepRow { Step = step });
     }
@@ -1035,6 +1054,12 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         DesktopStepAction.WaitHasValue => $"Várakozás értékre → {locator} → {value}",
         DesktopStepAction.WaitHasClass => $"Várakozás class-ra → {locator} → {value}",
         DesktopStepAction.WaitHasAttribute => $"Várakozás attribútumra → {locator} → {value}",
+        DesktopStepAction.AssertText => $"Ellenőrzés: szöveg = „{value}” → {locator}",
+        DesktopStepAction.AssertTextContains => $"Ellenőrzés: szöveg tartalmazza „{value}” → {locator}",
+        DesktopStepAction.AssertVisible => $"Ellenőrzés: látható → {locator}",
+        DesktopStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
+        DesktopStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
+        DesktopStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
         DesktopStepAction.Close => "Alkalmazás bezárása",
         _ => action.ToString()
     };

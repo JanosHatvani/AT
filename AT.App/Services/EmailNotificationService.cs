@@ -83,7 +83,45 @@ public sealed class EmailNotificationService : IEmailNotificationService
             _notificationService.Show($"A riport csatolása kimaradt (generálási hiba): {ex.Message}", NotificationType.Warning);
         }
 
-        return await TrySendAsync(subject, BuildReportBody(record, isFailure, abortReason), attachment);
+        var textBody = BuildReportBody(record, isFailure, abortReason);
+        var failureShots = CollectFailureScreenshots(record);
+
+        return await TrySendAsync(subject, textBody, attachment,
+            failureShots.Count > 0 ? BuildHtmlBody(textBody, failureShots) : null, failureShots);
+    }
+
+    // A hibás lépések képernyőképei (csak a ténylegesen létező fájlok) — ezek kerülnek a levél törzsébe is.
+    private static List<(string Cid, string Path, string Caption)> CollectFailureScreenshots(TestRunRecord record)
+    {
+        var result = new List<(string, string, string)>();
+        var index = 0;
+        foreach (var step in record.StepResults.Where(s => s.Status == TestStatus.Failed))
+        {
+            if (string.IsNullOrWhiteSpace(step.ScreenshotPath) || !File.Exists(step.ScreenshotPath))
+                continue;
+
+            index++;
+            result.Add(($"hiba{index}", step.ScreenshotPath, step.StepName));
+            if (index >= 10) // ne legyen óriási a levél, ha minden lépés hibás
+                break;
+        }
+        return result;
+    }
+
+    private static string BuildHtmlBody(string textBody, List<(string Cid, string Path, string Caption)> shots)
+    {
+        Func<string, string> enc = System.Net.WebUtility.HtmlEncode;
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<html><body style=\"font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1f2937\">");
+        sb.Append("<pre style=\"font-family:inherit;white-space:pre-wrap\">").Append(enc(textBody)).Append("</pre>");
+        sb.Append("<h3 style=\"margin-top:20px\">Hibás lépések képernyőképei</h3>");
+        foreach (var (cid, _, caption) in shots)
+        {
+            sb.Append("<p style=\"margin:14px 0 4px\"><b>").Append(enc(caption)).Append("</b></p>");
+            sb.Append("<img src=\"cid:").Append(cid).Append("\" style=\"max-width:720px;border:1px solid #e3e7eb;border-radius:6px\" />");
+        }
+        sb.Append("</body></html>");
+        return sb.ToString();
     }
 
     private static string BuildReportFileName(TestRunRecord record)
@@ -105,7 +143,12 @@ public sealed class EmailNotificationService : IEmailNotificationService
         return await TrySendAsync(subject, body);
     }
 
-    private async Task<bool> TrySendAsync(string subject, string body, (string FileName, string Html)? attachment = null)
+    private async Task<bool> TrySendAsync(
+        string subject,
+        string body,
+        (string FileName, string Html)? attachment = null,
+        string? htmlBody = null,
+        IReadOnlyList<(string Cid, string Path, string Caption)>? inlineImages = null)
     {
         var settings = _settingsService.Current;
 
@@ -134,6 +177,22 @@ public sealed class EmailNotificationService : IEmailNotificationService
             message.Subject = subject;
 
             var builder = new BodyBuilder { TextBody = body };
+            if (htmlBody is not null)
+            {
+                builder.HtmlBody = htmlBody;
+                foreach (var (cid, path, _) in inlineImages ?? Array.Empty<(string, string, string)>())
+                {
+                    try
+                    {
+                        var image = builder.LinkedResources.Add(path, File.ReadAllBytes(path), MimeKit.ContentType.Parse("image/png"));
+                        image.ContentId = cid;
+                    }
+                    catch (IOException)
+                    {
+                        // a kép menet közben elérhetetlenné vált — a levél kép nélkül is menjen ki
+                    }
+                }
+            }
             if (attachment is { } file)
             {
                 builder.Attachments.Add(

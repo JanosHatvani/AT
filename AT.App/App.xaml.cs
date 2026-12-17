@@ -125,6 +125,10 @@ public partial class App : Application
         var schedulerService = _host.Services.GetRequiredService<ISchedulerService>();
         schedulerService.Start();
 
+        // Az ellenőrző lépések képernyőkép-összehasonlítója (AssertScreenshot) — még az
+        // első teszt futtatása előtt be kell regisztrálni.
+        WpfScreenshotComparer.Register();
+
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();

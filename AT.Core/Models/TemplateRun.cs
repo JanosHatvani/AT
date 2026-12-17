@@ -247,6 +247,7 @@ public sealed class TemplateRun
         TargetLocatorType = s.TargetLocatorType,
         ElementIndex = s.ElementIndex,
         TimeoutSeconds = s.TimeoutSeconds,
+        WaitStrategy = s.WaitStrategy,
         ContinueOnError = s.ContinueOnError,
         Skip = s.Skip,
         RetryCount = s.RetryCount,

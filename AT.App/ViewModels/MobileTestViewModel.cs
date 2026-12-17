@@ -161,7 +161,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         //MobileStepAction.StartEmulator,
         MobileStepAction.LaunchApp, MobileStepAction.Swipe,
-        MobileStepAction.Wait, MobileStepAction.Close,
+        MobileStepAction.Wait, MobileStepAction.Close, MobileStepAction.AssertScreenshot,
         //MobileStepAction.StopEmulator
     };
 
@@ -170,6 +170,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.Click, MobileStepAction.LongPress, MobileStepAction.Clear,
         MobileStepAction.ScrollToElement, MobileStepAction.WaitVisible, MobileStepAction.WaitPresent,
         MobileStepAction.WaitAbsent, MobileStepAction.Wait, MobileStepAction.Close,
+        MobileStepAction.AssertVisible, MobileStepAction.AssertNotVisible,
         //MobileStepAction.StopEmulator
     };
 
@@ -249,6 +250,11 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     /// jelölné — lásd TestStep.RetryCount.</summary>
     [ObservableProperty]
     private int newRetryCount;
+
+    // Várakozási stratégia az elem-interakció előtt — lásd TestStep.WaitStrategy. Új lépéseknél
+    // alapból "Kattintható" (stabilabb tesztek); a régi, betöltött lépéseknél az eredeti érték marad.
+    [ObservableProperty]
+    private WaitStrategy newWaitStrategy = WaitStrategy.Clickable;
 
     /// <summary>"Self-healing" tartalék lokátor — lásd TestStep.FallbackLocator.</summary>
     [ObservableProperty]
@@ -593,6 +599,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             ElementIndex = string.IsNullOrWhiteSpace(NewElementIndex) ? null
                 : (int.TryParse(NewElementIndex, out var parsedIndex) ? parsedIndex : null),
             RetryCount = Math.Max(0, NewRetryCount),
+            WaitStrategy = NewWaitStrategy,
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
@@ -633,6 +640,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewTimeoutSeconds = row.Step.TimeoutSeconds;
         NewElementIndex = row.Step.ElementIndex?.ToString() ?? "";
         NewRetryCount = row.Step.RetryCount;
+        NewWaitStrategy = row.Step.WaitStrategy;
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
@@ -660,6 +668,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewTimeoutSeconds = _defaultTimeoutSeconds;
         NewElementIndex = "";
         NewRetryCount = 0;
+        NewWaitStrategy = WaitStrategy.Clickable;
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
@@ -796,6 +805,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             TargetLocator = original.TargetLocator,
             TargetLocatorType = original.TargetLocatorType,
             TimeoutSeconds = original.TimeoutSeconds,
+            WaitStrategy = original.WaitStrategy,
+            ElementIndex = original.ElementIndex,
+            RetryCount = original.RetryCount,
+            FallbackLocator = original.FallbackLocator,
+            FallbackLocatorType = original.FallbackLocatorType,
+            Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             Skip = original.Skip
         };
@@ -1025,7 +1040,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         finally
         {
             IsRunning = false;
-            
+
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);
@@ -1395,6 +1410,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Locator = locator,
             LocatorType = locatorType,
             ElementIndex = elementIndex,
+            WaitStrategy = WaitStrategy.Clickable,
             TimeoutSeconds = _defaultTimeoutSeconds,
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
@@ -1459,6 +1475,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 Locator = locator,
                 LocatorType = locatorType,
                 ElementIndex = elementIndex,
+                WaitStrategy = WaitStrategy.Clickable,
                 TimeoutSeconds = _defaultTimeoutSeconds,
                 Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
             };
@@ -1474,6 +1491,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 Locator = locator,
                 LocatorType = locatorType,
                 ElementIndex = elementIndex,
+                WaitStrategy = WaitStrategy.Clickable,
                 Value = currentText,
                 TimeoutSeconds = _defaultTimeoutSeconds,
                 Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
@@ -1898,6 +1916,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.WaitAbsent => $"Várakozás eltűnésre → {locator}",
         MobileStepAction.WaitHasText => $"Várakozás szövegre → {locator} → {value}",
         MobileStepAction.WaitHasAttribute => $"Várakozás attribútumra → {locator} → {value}",
+        MobileStepAction.AssertText => $"Ellenőrzés: szöveg = „{value}” → {locator}",
+        MobileStepAction.AssertTextContains => $"Ellenőrzés: szöveg tartalmazza „{value}” → {locator}",
+        MobileStepAction.AssertVisible => $"Ellenőrzés: látható → {locator}",
+        MobileStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
+        MobileStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
+        MobileStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
         MobileStepAction.Close => "Alkalmazás bezárása",
         //MobileStepAction.StopEmulator => "Emulátor leállítása",
         _ => action.ToString()

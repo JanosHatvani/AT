@@ -66,7 +66,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // Soha / csak hiba esetén / minden lépés után készítsen-e képernyőképet
     [ObservableProperty]
-    private ScreenshotCaptureMode screenshotCaptureMode = ScreenshotCaptureMode.Never;
+    private ScreenshotCaptureMode screenshotCaptureMode = ScreenshotCaptureMode.OnErrorOnly;
 
     public bool IsCaptureNever
     {

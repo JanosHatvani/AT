@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using AT.Core.Assertions;
 using AT.Core.Contracts;
 using AT.Core.Models;
 using FlaUI.Core;
@@ -897,47 +898,53 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             }
         }
 
+        // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy).
+        void Interact(Action<AutomationElement> interaction) => WaitStrategyRunner.Interact<AutomationElement>(
+            Element, ProbeElement, interaction, IsRetryableInteractionError,
+            step.WaitStrategy, timeout, message => new TimeoutException(message));
+
         switch (action)
         {
             case DesktopStepAction.Click:
-                Element().Click();
+                Interact(desktopEl => desktopEl.Click());
                 return null;
 
             case DesktopStepAction.DoubleClick:
-                Element().DoubleClick();
+                Interact(desktopEl => desktopEl.DoubleClick());
                 return null;
 
             case DesktopStepAction.RightClick:
-                Element().RightClick();
+                Interact(desktopEl => desktopEl.RightClick());
                 return null;
 
             case DesktopStepAction.SetText:
-                SetElementText(Element(), step.Value ?? string.Empty);
+                Interact(desktopEl => SetElementText(desktopEl, step.Value ?? string.Empty));
                 return null;
 
             case DesktopStepAction.Clear:
-                SetElementText(Element(), string.Empty);
+                Interact(desktopEl => SetElementText(desktopEl, string.Empty));
                 return null;
 
             case DesktopStepAction.Hover:
-                Mouse.MoveTo(Element().GetClickablePoint());
+                Interact(desktopEl => Mouse.MoveTo(desktopEl.GetClickablePoint()));
                 return null;
 
             case DesktopStepAction.SelectComboBoxItem:
+                Interact(desktopEl =>
                 {
-                    var combo = Element().AsComboBox();
+                    var combo = desktopEl.AsComboBox();
                     combo.Expand();
                     combo.Select(step.Value ?? string.Empty);
-                    return null;
-                }
+                });
+                return null;
 
             case DesktopStepAction.DragAndDrop:
+                Interact(desktopSource =>
                 {
-                    var source = Element();
-                    var target = FindElement(window, RequireLocator(step.TargetLocator), step.TargetLocatorType, timeout);
-                    Mouse.Drag(source.GetClickablePoint(), target.GetClickablePoint());
-                    return null;
-                }
+                    var desktopTarget = FindElement(window, RequireLocator(step.TargetLocator), step.TargetLocatorType, timeout);
+                    Mouse.Drag(desktopSource.GetClickablePoint(), desktopTarget.GetClickablePoint());
+                });
+                return null;
 
             case DesktopStepAction.ReadAttribute:
                 return GetPropertyValue(Element(), RequireLocator(step.Value));
@@ -982,6 +989,57 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                     timeout, $"Az elem nem kapta meg a várt szöveget: {step.Locator}");
                 return null;
 
+            // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
+            case DesktopStepAction.AssertText:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(
+                    ReadElementText(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex)), step.Value));
+                return null;
+
+            case DesktopStepAction.AssertTextContains:
+                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(
+                    ReadElementText(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex)), step.Value));
+                return null;
+
+            case DesktopStepAction.AssertVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return AssertionEngine.CheckVisible(el is not null, el is not null && !el.IsOffscreen, step.Locator ?? string.Empty);
+                });
+                return null;
+
+            case DesktopStepAction.AssertNotVisible:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return AssertionEngine.CheckNotVisible(el is not null, el is not null && !el.IsOffscreen, step.Locator ?? string.Empty);
+                });
+                return null;
+
+            case DesktopStepAction.AssertNumber:
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return el is null
+                        ? $"Az elem nem található: {step.Locator}"
+                        : AssertionEngine.CheckNumber(ReadElementText(el), step.Value);
+                });
+                return null;
+
+            case DesktopStepAction.AssertScreenshot:
+                {
+                    var failure = AssertionEngine.CheckScreenshot(() =>
+                    {
+                        using var bitmap = window.Capture();
+                        using var stream = new MemoryStream();
+                        bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+                        return stream.ToArray();
+                    }, step.Value);
+                    if (failure is not null)
+                        throw new AssertionFailedException(failure);
+                    return null;
+                }
+
             case DesktopStepAction.WaitHasValue:
                 RetryOrThrow(() => (GetPropertyValue(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex), "Value") ?? string.Empty)
                         .Contains(step.Value ?? string.Empty),
@@ -1013,6 +1071,16 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             default:
                 throw new NotSupportedException($"Ismeretlen művelet: {action}");
         }
+    }
+
+    // Az elem szövege az ellenőrző lépésekhez: Text, ennek hiányában Value (szövegmezőknél).
+    private static string? ReadElementText(AutomationElement? element)
+    {
+        if (element is null)
+            return null;
+
+        var text = GetPropertyValue(element, "Text");
+        return string.IsNullOrWhiteSpace(text) ? GetPropertyValue(element, "Value") : text;
     }
 
     private static void RetryOrThrow(Func<bool> condition, TimeSpan timeout, string errorMessage)
@@ -1116,6 +1184,25 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
         var idx = raw.IndexOf('=');
         return (raw[..idx].Trim(), raw[(idx + 1)..].Trim());
     }
+
+    // A WaitStrategyRunner számára: az elem pillanatnyi állapota; null, ha az elem közben megszűnt.
+    private static ElementProbe? ProbeElement(AutomationElement element)
+    {
+        try
+        {
+            var bounds = element.BoundingRectangle;
+            return new ElementProbe(!element.IsOffscreen, element.IsEnabled, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+    }
+
+    // Átmeneti hibák, amelyeknél érdemes a timeout-on belül újrapróbálni az interakciót
+    // (a FlaUI "nincs kattintható pont" kivétele típusnév alapján, hogy ne függjünk a pontos névtértől).
+    private static bool IsRetryableInteractionError(Exception ex) =>
+        ex is COMException || ex.GetType().Name is "NoClickablePointException" or "ElementNotAvailableException";
 
     private static AutomationElement FindElement(Window window, string locator, LocatorType type, TimeSpan timeout, int elementIndex = 0)
     {

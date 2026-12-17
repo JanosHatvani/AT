@@ -19,6 +19,26 @@ public enum AutomationTarget
     Ios
 }
 
+/// <summary>
+/// Mire várjon a program egy elem-interakció (kattintás, beírás…) ELŐTT. Alapból (Present, a
+/// régi viselkedés) csak arra, hogy az elem megjelenjen — de egy megjelent elem lehet még
+/// láthatatlan, letiltott vagy éppen animálódik, ami az instabil tesztek leggyakoribb oka.
+/// </summary>
+public enum WaitStrategy
+{
+    /// <summary>Csak a megjelenésig vár (a régi viselkedés).</summary>
+    Present,
+
+    /// <summary>Látható legyen.</summary>
+    Visible,
+
+    /// <summary>Látható és engedélyezett legyen; a kattintás átmeneti hibánál újrapróbálkozik.</summary>
+    Clickable,
+
+    /// <summary>Kattintható, és a helyzete/mérete 300 ms-ig ne változzon (animáció után).</summary>
+    Stable
+}
+
 /// <summary>Egy összeállított teszt-lépés a felhasználói lépéslistában.</summary>
 public sealed class TestStep
 {
@@ -43,6 +63,10 @@ public sealed class TestStep
     public int? ElementIndex { get; set; }
 
     public int TimeoutSeconds { get; set; } = 10;
+
+    /// <summary>Elem-interakció előtti várakozási stratégia — lásd WaitStrategy. Régi lépéseknél
+    /// (nincs mentve) Present, vagyis a korábbi viselkedés.</summary>
+    public WaitStrategy WaitStrategy { get; set; } = WaitStrategy.Present;
 
     /// <summary>Ha true, a lépés hibája nem szakítja meg a futtatást — a lista folytatódik.</summary>
     public bool ContinueOnError { get; set; }

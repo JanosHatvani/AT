@@ -109,6 +109,10 @@ public sealed class TestStepDto
     [XmlAttribute("timeoutSeconds")]
     public int TimeoutSeconds { get; set; } = 10;
 
+    /// <summary>Várakozási stratégia — lásd TestStep.WaitStrategy. Régi fájlokban hiányzik: Present.</summary>
+    [XmlAttribute("wait")]
+    public WaitStrategy WaitStrategy { get; set; } = WaitStrategy.Present;
+
     /// <summary>Hiba esetén ennyiszer próbálja újra a lépést, mielőtt véglegesen hibásnak
     /// jelölné — lásd TestStep.RetryCount. Egyszerű, nem-nullable int, ugyanúgy mint a
     /// TimeoutSeconds, mert alapértelmezetten 0 (nincs retry) — nincs szükség a
@@ -233,6 +237,7 @@ public static class TestSuiteMapper
         TargetLocator = step.TargetLocator,
         TargetLocatorType = step.TargetLocatorType,
         TimeoutSeconds = step.TimeoutSeconds,
+        WaitStrategy = step.WaitStrategy,
         RetryCount = step.RetryCount,
         FallbackLocator = step.FallbackLocator,
         FallbackLocatorType = step.FallbackLocatorType,
@@ -257,6 +262,7 @@ public static class TestSuiteMapper
         TargetLocator = dto.TargetLocator,
         TargetLocatorType = dto.TargetLocatorType,
         TimeoutSeconds = dto.TimeoutSeconds,
+        WaitStrategy = dto.WaitStrategy,
         RetryCount = dto.RetryCount,
         FallbackLocator = dto.FallbackLocator,
         FallbackLocatorType = dto.FallbackLocatorType,
