@@ -411,11 +411,76 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
     // ===================== TELJES LÉPÉS-VÉGREHAJTÁS (a lépéslista UI ezt hívja) =====================
 
     /// <summary>Egy összeállított TestStep végrehajtása — ez fedi le a régi WebMethods összes műveletét.</summary>
-    public Task ExecuteStepAsync(TestStep step, CancellationToken cancellationToken = default)
+    public async Task ExecuteStepAsync(TestStep step, CancellationToken cancellationToken = default)
     {
         LastStepUsedFallbackLocator = false;
         EnsureStarted();
-        return Task.Run(() => ExecuteStepCore(step), cancellationToken);
+
+        // Ha a felhasználó közben bezárta a böngészőablakot, a Selenium-munkamenet megszűnt
+        // ("invalid session id"), de a driver még él. Navigálásnál ez veszélytelenül helyreállítható
+        // (új böngésző indul), minden más lépésnél érthető hibaüzenetet adunk.
+        if (!await Task.Run(IsSessionAlive, cancellationToken))
+        {
+            if (step.Action != nameof(WebStepAction.Navigate))
+                throw new InvalidOperationException("A böngészőablak bezárult, a munkamenet megszűnt. Indítsd újra a tesztet (a Navigálás lépés új böngészőt nyit).");
+
+            await DiscardDeadSessionAsync();
+            await StartAsync(cancellationToken);
+        }
+
+        await Task.Run(() => ExecuteStepCore(step), cancellationToken);
+    }
+
+    // Él-e még a böngészőmunkamenet? Egy bezárt fül még nem a munkamenet vége: ha van másik
+    // ablak, átváltunk rá.
+    private bool IsSessionAlive()
+    {
+        var d = _driver;
+        if (d is null)
+            return false;
+
+        try
+        {
+            _ = d.CurrentWindowHandle;
+            return true;
+        }
+        catch (NoSuchWindowException)
+        {
+            try
+            {
+                var handles = d.WindowHandles;
+                if (handles.Count > 0)
+                {
+                    d.SwitchTo().Window(handles[0]);
+                    return true;
+                }
+            }
+            catch
+            {
+                // a munkamenet is megszűnt
+            }
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private Task DiscardDeadSessionAsync()
+    {
+        var dead = _driver;
+        _driver = null;
+        IsAttachedToExistingBrowser = false;
+        _weLaunchedAttachedBrowser = false;
+
+        return Task.Run(() =>
+        {
+            if (dead is null)
+                return;
+            try { dead.Quit(); } catch { }
+            try { dead.Dispose(); } catch { }
+        });
     }
 
     private void ExecuteStepCore(TestStep step)
@@ -559,11 +624,19 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) — a timeout-on belül újrapróbálják, utána AssertionFailedException =====
             case WebStepAction.AssertText:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(ProbeNow()?.Text, step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextEquals(el.Text, step.Value);
+                });
                 break;
 
             case WebStepAction.AssertTextContains:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(ProbeNow()?.Text, step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextContains(el.Text, step.Value);
+                });
                 break;
 
             case WebStepAction.AssertVisible:

@@ -23,6 +23,7 @@ public sealed partial class HistoryViewModel : ObservableObject
     private readonly ITestReportService _reportService;
     private readonly INotificationService _notificationService;
     private readonly ITestCategoryService _categoryService;
+    private readonly IStepRerunService _rerunService;
 
     public string Title => "Előzmények";
     public string Description => "A Web / Desktop / Mobil modulokban futtatott tesztek eredményei — soronként riport exportálható belőlük.";
@@ -117,8 +118,10 @@ public sealed partial class HistoryViewModel : ObservableObject
         ITestRunHistoryService historyService,
         ITestReportService reportService,
         INotificationService notificationService,
-        ITestCategoryService categoryService)
+        ITestCategoryService categoryService,
+        IStepRerunService rerunService)
     {
+        _rerunService = rerunService;
         _historyService = historyService;
         _reportService = reportService;
         _notificationService = notificationService;
@@ -145,6 +148,67 @@ public sealed partial class HistoryViewModel : ObservableObject
         finally
         {
             IsLoading = false;
+        }
+    }
+
+    // ===================== ÚJRAFUTTATÁS =====================
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRerun))]
+    private bool isRerunning;
+
+    public bool CanRerun => !IsRerunning;
+
+    [RelayCommand(CanExecute = nameof(CanRerun))]
+    private Task RerunWholeAsync(TestRunSummaryRow? row) => RerunAsync(row, RerunMode.WholeTest);
+
+    [RelayCommand(CanExecute = nameof(CanRerun))]
+    private Task RerunFromFailedAsync(TestRunSummaryRow? row) => RerunAsync(row, RerunMode.FromFailedStep);
+
+    [RelayCommand(CanExecute = nameof(CanRerun))]
+    private Task RerunOnlyFailedAsync(TestRunSummaryRow? row) => RerunAsync(row, RerunMode.OnlyFailedStep);
+
+    partial void OnIsRerunningChanged(bool value)
+    {
+        RerunWholeCommand.NotifyCanExecuteChanged();
+        RerunFromFailedCommand.NotifyCanExecuteChanged();
+        RerunOnlyFailedCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task RerunAsync(TestRunSummaryRow? row, RerunMode mode)
+    {
+        if (row is null)
+            return;
+
+        IsRerunning = true;
+        _notificationService.Show($"Újrafuttatás indul: {row.TestName}", NotificationType.Info);
+
+        try
+        {
+            var result = await _rerunService.RerunAsync(row.Record, mode);
+
+            if (!result.Started)
+            {
+                _notificationService.Show(result.ErrorMessage ?? "Az újrafuttatás nem indult el.", NotificationType.Warning);
+                return;
+            }
+
+            var record = result.Record!;
+            _notificationService.Show(
+                record.HasFailures
+                    ? $"Az újrafuttatás hibával zárult: {record.FailedCount} hibás lépés."
+                    : "Az újrafuttatás sikeres.",
+                record.HasFailures ? NotificationType.Error : NotificationType.Success);
+
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"Az újrafuttatás sikertelen: {ex.Message}", NotificationType.Error);
+        }
+        finally
+        {
+            IsRerunning = false;
         }
     }
 

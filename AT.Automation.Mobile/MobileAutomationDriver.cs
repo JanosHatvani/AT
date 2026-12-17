@@ -1155,11 +1155,19 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
             case MobileStepAction.AssertText:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(ProbeNow()?.Text, step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextEquals(el.Text, step.Value);
+                });
                 return null;
 
             case MobileStepAction.AssertTextContains:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(ProbeNow()?.Text, step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextContains(el.Text, step.Value);
+                });
                 return null;
 
             case MobileStepAction.AssertVisible:

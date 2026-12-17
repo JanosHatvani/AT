@@ -991,13 +991,19 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
             case DesktopStepAction.AssertText:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextEquals(
-                    ReadElementText(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex)), step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextEquals(ReadElementText(el), step.Value);
+                });
                 return null;
 
             case DesktopStepAction.AssertTextContains:
-                AssertionEngine.Poll(timeout, () => AssertionEngine.CheckTextContains(
-                    ReadElementText(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex)), step.Value));
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextContains(ReadElementText(el), step.Value);
+                });
                 return null;
 
             case DesktopStepAction.AssertVisible:

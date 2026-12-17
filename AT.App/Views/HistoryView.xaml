@@ -58,7 +58,7 @@
                         <ColumnDefinition Width="160" />
                         <ColumnDefinition Width="120" />
                         <ColumnDefinition Width="100" />
-                        <ColumnDefinition Width="200" />
+                        <ColumnDefinition Width="300" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Teszt neve" Style="{StaticResource ColumnHeaderStyle}" />
                     <TextBlock Grid.Column="1" Text="Modul" Style="{StaticResource ColumnHeaderStyle}" HorizontalAlignment="Center" />
@@ -79,7 +79,7 @@
                                         <ColumnDefinition Width="160" />
                                         <ColumnDefinition Width="120" />
                                         <ColumnDefinition Width="100" />
-                                        <ColumnDefinition Width="200" />
+                                        <ColumnDefinition Width="300" />
                                     </Grid.ColumnDefinitions>
 
                                     <TextBlock Grid.Column="0" Text="{Binding TestName}" FontSize="14"
@@ -105,7 +105,27 @@
 
                                     <WrapPanel Grid.Column="5" Orientation="Horizontal"
                                                HorizontalAlignment="Right" VerticalAlignment="Center">
-                                        <Button Content="Riport exportálása"
+                                        <Button Content="Újra"
+                                                Style="{StaticResource LinkButtonStyle}"
+                                                Foreground="{StaticResource Brush.Accent}"
+                                                ToolTip="A teljes teszt újrafuttatása az elejétől"
+                                                Command="{Binding DataContext.RerunWholeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Hibás lépéstől"
+                                                Style="{StaticResource LinkButtonStyle}"
+                                                Foreground="{StaticResource Brush.Accent}"
+                                                ToolTip="Újrafuttatás az első hibás lépéstől a végéig (előtte az utolsó indító lépéssel)"
+                                                Visibility="{Binding HasFailures, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"
+                                                Command="{Binding DataContext.RerunFromFailedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Csak a hibás"
+                                                Style="{StaticResource LinkButtonStyle}"
+                                                Foreground="{StaticResource Brush.Accent}"
+                                                ToolTip="Csak az első hibás lépés újrafuttatása"
+                                                Visibility="{Binding HasFailures, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"
+                                                Command="{Binding DataContext.RerunOnlyFailedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Riport"
                                                 Style="{StaticResource LinkButtonStyle}"
                                                 Foreground="{StaticResource Brush.Accent}"
                                                 Command="{Binding DataContext.ExportReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

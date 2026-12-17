@@ -1,4 +1,4 @@
-using AT.App.Models;
+﻿using AT.App.Models;
 using AT.App.Services;
 using AT.Core.Models;
 using AT.Infrastructure;
@@ -351,6 +351,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (dialog.ShowDialog() == true)
             DefaultDesktopAppPath = dialog.FileName;
     }
+
+    [RelayCommand]
+    private void OpenBaselineManager()
+        => new AT.App.Views.BaselineManagerWindow { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog();
 
     [RelayCommand]
     private void BrowseScreenshotFolder()

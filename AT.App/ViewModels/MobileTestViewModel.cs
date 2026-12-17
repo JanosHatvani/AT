@@ -331,6 +331,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     public bool IsLocatorNeeded => !NoLocatorActions.Contains(NewAction);
     public bool IsValueNeeded => !NoValueActions.Contains(NewAction);
+
+    // Formátum-súgó az Érték mező alatt (csak az ellenőrző lépéseknél).
+    public string? ValueHint => AT.Core.Assertions.AssertionHints.For(NewAction.ToString());
+    public bool HasValueHint => ValueHint is not null;
     public bool IsSwipeDirection => NewAction == MobileStepAction.Swipe;
 
     private readonly int _defaultTimeoutSeconds;
@@ -412,6 +416,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         OnPropertyChanged(nameof(IsLocatorNeeded));
         OnPropertyChanged(nameof(IsValueNeeded));
+        OnPropertyChanged(nameof(ValueHint));
+        OnPropertyChanged(nameof(HasValueHint));
         OnPropertyChanged(nameof(IsSwipeDirection));
 
         if (string.IsNullOrWhiteSpace(NewValue))
@@ -1040,7 +1046,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         finally
         {
             IsRunning = false;
-
+            
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);

@@ -1,4 +1,4 @@
-<UserControl x:Class="AT.App.Views.SettingsView"
+﻿<UserControl x:Class="AT.App.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:AT.App.Converters">
@@ -136,6 +136,13 @@
                             Command="{Binding BrowseScreenshotFolderCommand}" />
                 </Grid>
                 <TextBlock Text="Ha üresen hagyod, a képernyőképek az Asztalra kerülnek. Minden futtatáshoz külön, a teszt nevét és időbélyeget tartalmazó almappa jön létre ezen a mappán belül."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+
+                <TextBlock Text="Ellenőrző alapképek" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,6" />
+                <Button Content="Alapkép-kezelő megnyitása" Style="{StaticResource GhostButtonStyle}"
+                        HorizontalAlignment="Left"
+                        Command="{Binding OpenBaselineManagerCommand}" />
+                <TextBlock Text="A „Képernyőkép egyezik” ellenőrző lépések alapképei: megnézés, elfogadás az aktuális képpel, csere fájlból, törlés."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>

@@ -193,6 +193,10 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     public bool IsLocatorNeeded => !NoLocatorActions.Contains(NewAction);
     public bool IsValueNeeded => !NoValueActions.Contains(NewAction);
+
+    // Formátum-súgó az Érték mező alatt (csak az ellenőrző lépéseknél).
+    public string? ValueHint => AT.Core.Assertions.AssertionHints.For(NewAction.ToString());
+    public bool HasValueHint => ValueHint is not null;
     public bool IsTargetNeeded => NewAction == WebStepAction.DragAndDrop;
 
     private readonly int _defaultTimeoutSeconds;
@@ -241,6 +245,8 @@ public sealed partial class WebTestViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(IsLocatorNeeded));
         OnPropertyChanged(nameof(IsValueNeeded));
+        OnPropertyChanged(nameof(ValueHint));
+        OnPropertyChanged(nameof(HasValueHint));
         OnPropertyChanged(nameof(IsTargetNeeded));
     }
 
@@ -687,7 +693,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         finally
         {
             IsRunning = false;
-
+            
             RunStepsCommand.NotifyCanExecuteChanged();
 
             _schedulerService.SetModuleBusy(AutomationTarget.Web, false);

@@ -10,6 +10,9 @@ public partial class App : Application
 {
     private readonly IHost _host;
 
+    /// <summary>A DI-konténer elérése olyan ablakoknak, amiket nem a konténer hoz létre (pl. Alapkép-kezelő).</summary>
+    public IServiceProvider Services => _host.Services;
+
     public App()
     {
         _host = Host.CreateDefaultBuilder()
@@ -28,6 +31,7 @@ public partial class App : Application
         services.AddSingleton<AT.Infrastructure.ISavedTestsService, AT.Infrastructure.SavedTestsService>();
         services.AddSingleton<AT.Infrastructure.ITestPackService, AT.Infrastructure.TestPackService>();
         services.AddSingleton<IPackRunService, PackRunService>();
+        services.AddSingleton<IStepRerunService, StepRerunService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
         services.AddSingleton<AT.Infrastructure.ITestReportService, AT.Infrastructure.TestReportService>();
         services.AddSingleton<AT.Infrastructure.ITestCategoryService, AT.Infrastructure.TestCategoryService>();
@@ -128,6 +132,17 @@ public partial class App : Application
         // Az ellenőrző lépések képernyőkép-összehasonlítója (AssertScreenshot) — még az
         // első teszt futtatása előtt be kell regisztrálni.
         WpfScreenshotComparer.Register();
+
+        // Az alapképek a Beállításokban megadott képernyőkép-mappa "Baselines" almappájába kerülnek
+        // (üres beállításnál az Asztalra, ugyanúgy, mint a futás közbeni képernyőképek).
+        AT.Core.Assertions.AssertionEngine.BaselineFolderProvider = () =>
+        {
+            var configured = settingsService.Current.ScreenshotFolderPath;
+            var root = string.IsNullOrWhiteSpace(configured)
+                ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+                : configured;
+            return System.IO.Path.Combine(root, "Baselines");
+        };
 
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;

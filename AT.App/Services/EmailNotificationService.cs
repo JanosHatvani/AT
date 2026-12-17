@@ -211,9 +211,24 @@ public sealed class EmailNotificationService : IEmailNotificationService
         var host = settings.SmtpHost.Trim();
         var port = settings.SmtpPort <= 0 ? 587 : settings.SmtpPort;
 
+        // Diagnosztikai napló a kapcsolat lépéseiről (a jelszó/titkos adatok kitakarva). Hiba esetén
+        // innen látszik, melyik SMTP-lépésnél szakadt meg a kapcsolat.
+        var logPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AT Studio", "smtp-log.txt");
+
         try
         {
-            using var client = new MailKit.Net.Smtp.SmtpClient { Timeout = TimeoutMilliseconds };
+            Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+            using var protocolLogger = new ProtocolLogger(logPath) { RedactSecrets = true };
+            using var client = new MailKit.Net.Smtp.SmtpClient(protocolLogger)
+            {
+                Timeout = TimeoutMilliseconds,
+                // Az EHLO-ban küldött gépnév: a számítógép nevében lévő ékezet/speciális karakter
+                // miatt egyes szerverek (pl. Gmail) bontják a kapcsolatot — fix, érvényes név kell.
+                LocalDomain = "localhost",
+                // Offline / szűrt hálózaton a tanúsítvány-visszavonás ellenőrzése is megszakíthatja a kézfogást.
+                CheckCertificateRevocation = false
+            };
 
             await client.ConnectAsync(host, port, ResolveSecurity(port, settings.SmtpUseSsl));
 
@@ -246,7 +261,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
         }
         catch (Exception ex)
         {
-            Fail(ex.Message);
+            Fail($"{ex.Message} (SMTP-napló: {logPath})");
         }
 
         return false;

@@ -23,8 +23,14 @@ public static class AssertionEngine
     /// <summary>A WPF-es képösszehasonlító; az App indulásakor kell beállítani (lásd WpfScreenshotComparer.Register).</summary>
     public static Func<byte[], byte[], ScreenshotDiffResult>? ScreenshotComparer { get; set; }
 
+    /// <summary>
+    /// Az alapképek mappáját megadó függvény (az App állítja be, a Beállításokból). Minden
+    /// használatkor újra lekérdezzük, így a Beállítások módosítása azonnal érvényesül.
+    /// </summary>
+    public static Func<string>? BaselineFolderProvider { get; set; }
+
     /// <summary>Az alapképek (baseline) mappája.</summary>
-    public static string BaselineFolder { get; set; } = Path.Combine(
+    public static string BaselineFolder => BaselineFolderProvider?.Invoke() ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AT Studio", "Baselines");
 
     // ---------- újrapróbálás ----------
@@ -245,11 +251,18 @@ public static class AssertionEngine
             return null;
 
         string? diffNote = null;
-        if (result.DiffPng is not null)
+        try
         {
-            var diffPath = Path.Combine(BaselineFolder, safe + ".eltérés.png");
-            try { File.WriteAllBytes(diffPath, result.DiffPng); diffNote = $" Eltérés-kép: {diffPath}"; } catch { }
+            // Az aktuális kép mentése: az Alapkép-kezelőben ezt lehet "elfogadni" új alapképnek.
+            File.WriteAllBytes(Path.Combine(BaselineFolder, safe + ".aktuális.png"), actual);
+            if (result.DiffPng is not null)
+            {
+                var diffPath = Path.Combine(BaselineFolder, safe + ".eltérés.png");
+                File.WriteAllBytes(diffPath, result.DiffPng);
+                diffNote = $" Eltérés-kép: {diffPath}";
+            }
         }
+        catch { }
 
         return $"A képernyőkép {result.DifferentPercent:0.##}%-ban tér el az alapképtől (megengedett: {tolerance:0.##}%).{diffNote}";
     }

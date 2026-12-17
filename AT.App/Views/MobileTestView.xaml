@@ -320,6 +320,9 @@
                             <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}"
                                      IsEnabled="{Binding IsValueNeeded}"
                                      Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}" />
+                            <TextBlock Text="{Binding ValueHint}" Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource Brush.TextMuted}"
+                                   Visibility="{Binding HasValueHint, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
 
                             <TextBlock Text="Irány" Style="{StaticResource FieldLabelStyle}"
                                        Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
