@@ -32,6 +32,7 @@ public partial class App : Application
         services.AddSingleton<AT.Infrastructure.ITestPackService, AT.Infrastructure.TestPackService>();
         services.AddSingleton<IPackRunService, PackRunService>();
         services.AddSingleton<IStepRerunService, StepRerunService>();
+        services.AddSingleton<IMacroService, MacroService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
         services.AddSingleton<AT.Infrastructure.ITestReportService, AT.Infrastructure.TestReportService>();
         services.AddSingleton<AT.Infrastructure.ITestCategoryService, AT.Infrastructure.TestCategoryService>();
@@ -79,6 +80,7 @@ public partial class App : Application
         services.AddSingleton<MobileTestViewModel>();
         services.AddSingleton<SavedTestsViewModel>();
         services.AddSingleton<TestPacksViewModel>();
+        services.AddSingleton<MacrosViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ScheduledTasksViewModel>();
         services.AddSingleton<SettingsViewModel>();
@@ -133,6 +135,9 @@ public partial class App : Application
         // első teszt futtatása előtt be kell regisztrálni.
         WpfScreenshotComparer.Register();
 
+        // A makró-szolgáltatás elérése a futtató kódnak (ViewModel-ek, TestExecutionService).
+        MacroService.Current = _host.Services.GetRequiredService<IMacroService>();
+
         // Az alapképek a Beállításokban megadott képernyőkép-mappa "Baselines" almappájába kerülnek
         // (üres beállításnál az Asztalra, ugyanúgy, mint a futás közbeni képernyőképek).
         AT.Core.Assertions.AssertionEngine.BaselineFolderProvider = () =>
@@ -147,6 +152,9 @@ public partial class App : Application
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();
+
+        // Futás közben: kis futásablak a jobb alsó sarokban, a főablak a tálcára kerül.
+        new RunOverlayController(settingsService).Start();
 
         base.OnStartup(e);
     }

@@ -19,6 +19,9 @@ public sealed class AppSettings
     /// környezeti változóra esik vissza.</summary>
     public string? AndroidSdkRoot { get; set; }
 
+    public string? MacrosFolderPath { get; set; }
+    public bool ShowRunOverlay { get; set; } = true;
+
     public string? SavedTestsFolderPath { get; set; }
 
     public string DefaultBrowser { get; set; } = "Chrome";

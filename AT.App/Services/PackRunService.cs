@@ -63,6 +63,9 @@ public sealed class PackRunService : IPackRunService
     public async Task<PackRunResult> RunAsync(TestPack pack, IProgress<PackRunProgress>? progress, Func<bool>? shouldAbort, bool isScheduled)
     {
         var results = new List<PackTestResult>();
+        var packProgress = RunProgressService.Instance.Begin("Csomag: " + pack.Name, pack.Target, pack.TestFiles.Count, isScheduled);
+        // A csomagban futó tesztek a csomag részei: nem külön futásként jelennek meg, és a csomag leállítása őket is leállítja.
+        using var packScope = RunProgressService.Instance.EnterParentScope(packProgress);
         var testsFolder = _savedTestsService.ResolveFolder();
         var stopped = false;
         var aborted = false;
@@ -70,6 +73,7 @@ public sealed class PackRunService : IPackRunService
         for (var i = 0; i < pack.TestFiles.Count; i++)
         {
             var fileName = pack.TestFiles[i];
+            packProgress.SetProgress(i, results.Count(r => r.Outcome == PackTestOutcome.Failed));
 
             if (stopped)
             {
@@ -78,7 +82,9 @@ public sealed class PackRunService : IPackRunService
                 continue;
             }
 
-            if (shouldAbort?.Invoke() == true)
+            await packProgress.WaitIfPausedAsync();
+
+            if (shouldAbort?.Invoke() == true || packProgress.StopRequested)
             {
                 aborted = true;
                 stopped = true;
@@ -115,6 +121,7 @@ public sealed class PackRunService : IPackRunService
             }
 
             progress?.Report(new PackRunProgress(i + 1, pack.TestFiles.Count, testName));
+            packProgress.StepStarted(testName);
 
             var steps = file.Steps.Select(dto => TestSuiteMapper.ToTestStep(dto, file.Target)).ToList();
             var variables = file.Variables.Select(TestSuiteMapper.ToVariable).ToList();
@@ -160,6 +167,10 @@ public sealed class PackRunService : IPackRunService
                 // Nem kritikus: a következő mentés úgyis kiírja az aktuális állást.
             }
         }
+
+        var failedTests = results.Count(r => r.Outcome == PackTestOutcome.Failed);
+        packProgress.SetProgress(pack.TestFiles.Count, failedTests);
+        packProgress.Finish(failedTests > 0);
 
         return new PackRunResult(pack, results, aborted);
     }

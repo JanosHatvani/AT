@@ -17,6 +17,34 @@
 
             <conv:InverseBooleanConverter x:Key="InverseBooleanConverter" />
 
+            <!-- Fülek a lépés-szerkesztő formon (RadioButton alapú, aláhúzásos) -->
+            <Style x:Key="FormTabStyle" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Margin" Value="0,0,22,0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border x:Name="Bd" Background="Transparent" BorderBrush="Transparent"
+                                    BorderThickness="0,0,0,2" Padding="2,6,2,8">
+                                <ContentPresenter />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+                                    <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+
             <!-- ViewModel-first navigáció: a MainWindow csak a ViewModelt ismeri,
                  ez a leképezés dönti el, melyik View jelenik meg hozzá. -->
             <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
@@ -36,6 +64,9 @@
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:TestPacksViewModel}">
                 <views:TestPacksView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:MacrosViewModel}">
+                <views:MacrosView />
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
                 <views:HistoryView />

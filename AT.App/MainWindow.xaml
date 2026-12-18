@@ -13,6 +13,13 @@
         Background="{StaticResource Brush.Background}"
         PreviewMouseLeftButtonDown="Window_MouseLeftButtonDown">
 
+    <!-- A tálca gombja: futás közbeni haladás (a MainViewModel TaskbarProgress* tulajdonságaiból). -->
+    <Window.TaskbarItemInfo>
+        <shell:TaskbarItemInfo ProgressState="{Binding TaskbarProgressState}"
+                               ProgressValue="{Binding TaskbarProgressValue}"
+                               Description="{Binding TaskbarDescription}" />
+    </Window.TaskbarItemInfo>
+
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"
                              ResizeBorderThickness="6"
@@ -170,6 +177,11 @@
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:TestPacksViewModel}"
                             IsEnabled="{Binding IsTestPacksActive, Converter={StaticResource InverseBooleanConverter}}" />
+                    <Button Content="Makrók" Tag="&#xE8F1;" ToolTip="Makrók"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:MacrosViewModel}"
+                            IsEnabled="{Binding IsMacrosActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Button Content="Előzmények" Tag="&#xE81C;" ToolTip="Előzmények"
                             Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"

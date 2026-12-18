@@ -66,5 +66,8 @@ public enum WebStepAction
     AssertScreenshot,
 
     /// <summary>Az aktuális URL — Érték: részlet, "=pontos" vagy "~regex".</summary>
-    AssertUrl
+    AssertUrl,
+
+    /// <summary>Makró futtatása (közös lépéssorozat) — az Érték mezőben a makró neve a Makrók oldalról.</summary>
+    RunMacro
 }

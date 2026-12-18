@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="AT.App.Views.DashboardView"
+<UserControl x:Class="AT.App.Views.DashboardView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
@@ -47,6 +47,97 @@
     <StackPanel>
         <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
         <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,20" TextWrapping="Wrap" />
+
+        <!-- ===================== MAI ÜTEMEZÉSEK (idővonal) ===================== -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20"
+                Visibility="{Binding HasTodayTimeline, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <TextBlock Text="Mai ütemezések" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding TodaySummaryText}" Style="{StaticResource SubtleTextStyle}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding TodayTimeline}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="56" />
+                                        <ColumnDefinition Width="22" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Grid.Column="0" Text="{Binding TimeText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{StaticResource Brush.TextPrimary}" />
+
+                                    <Ellipse Grid.Column="1" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="{StaticResource Brush.TextMuted}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Done">
+                                                        <Setter Property="Fill" Value="{StaticResource Brush.Success}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Failed">
+                                                        <Setter Property="Fill" Value="{StaticResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Missed">
+                                                        <Setter Property="Fill" Value="{StaticResource Brush.Warning}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Running">
+                                                        <Setter Property="Fill" Value="{StaticResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsNext}" Value="True">
+                                                        <Setter Property="Fill" Value="{StaticResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                            <Run Text="{Binding TargetLabel, Mode=OneWay}" /> <Run Text="·" /> <Run Text="{Binding DetailText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <TextBlock Grid.Column="3" Text="{Binding StatusText}" FontWeight="SemiBold"
+                                               VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Done">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Failed">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Missed">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Warning}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding Kind}" Value="Running">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsNext}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
 
         <!-- ===================== ÖSSZESÍTŐ CSEMPÉK ===================== -->
         <UniformGrid Rows="1" Columns="4" Margin="0,0,0,16">
@@ -117,6 +208,46 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+            </StackPanel>
+        </Border>
+
+        <!-- ===================== INSTABIL TESZTEK ===================== -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16"
+                Visibility="{Binding HasFlakyTests, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <TextBlock Text="Instabil tesztek" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,2" />
+                <TextBlock Text="Az utolsó futások alapján hol sikeres, hol hibás tesztek — érdemes a lépéseiknél a várakozási stratégiát, az időkorlátot vagy az újrapróbálkozást átnézni."
+                           Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <ItemsControl ItemsSource="{Binding FlakyTests}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0" Padding="0,10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14"
+                                                       Foreground="{StaticResource Brush.TextPrimary}" />
+                                            <TextBlock Text="{Binding TargetLabel, StringFormat=' · {0}'}" Style="{StaticResource SubtleTextStyle}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SummaryText}" Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding StepsText}" Foreground="{StaticResource Brush.Warning}" FontSize="12"
+                                                   TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   Visibility="{Binding HasSteps, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip="Instabilitási pontszám (0–100)">
+                                        <TextBlock Text="{Binding ScoreText}" FontSize="20" FontWeight="Bold"
+                                                   Foreground="{StaticResource Brush.Warning}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="pont" Style="{StaticResource SubtleTextStyle}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </Border>
 

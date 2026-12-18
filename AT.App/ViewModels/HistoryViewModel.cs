@@ -213,34 +213,14 @@ public sealed partial class HistoryViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ExportReport(TestRunSummaryRow? row)
+    private async Task ExportReportAsync(TestRunSummaryRow? row)
     {
         if (row is null)
             return;
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Riport exportálása",
-            Filter = "HTML fájl (*.html)|*.html",
-            DefaultExt = ".html",
-            FileName = string.IsNullOrWhiteSpace(row.Record.TestName) ? "riport.html" : $"{row.Record.TestName}-riport.html"
-        };
-
-        if (dialog.ShowDialog() != true)
-            return;
-
-        try
-        {
-            var html = _reportService.GenerateHtml(row.Record);
-            File.WriteAllText(dialog.FileName, html);
-            _notificationService.Show("Riport elmentve.", NotificationType.Success);
-
-            Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            _notificationService.Show($"Riport exportálása sikertelen: {ex.Message}", NotificationType.Error);
-        }
+        var result = await ReportExporter.ExportAsync(row.Record, _reportService, row.Record.TestName);
+        if (result is not null)
+            _notificationService.Show(result.Message, result.Success ? NotificationType.Success : NotificationType.Error);
     }
 
     [RelayCommand]

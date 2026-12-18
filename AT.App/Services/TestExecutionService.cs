@@ -77,6 +77,7 @@ public sealed class TestExecutionService : ITestExecutionService
         var screenshotFolder = ResolveRunScreenshotFolder(testName, startedAt);
 
         var results = steps.Select(s => new StepRunState(s)).ToList();
+        var progress = RunProgressService.Instance.Begin(testName, target, results.Count, isScheduled);
 
         // Ha a futás nem fejeződik be rendesen (driver-indítási hiba, végtelen ciklus), az is
         // hibásnak számít — enélkül egy el sem indult teszt "sikeresként" mehetne ki emailben.
@@ -107,6 +108,14 @@ public sealed class TestExecutionService : ITestExecutionService
 
             while (currentIndex >= 0 && currentIndex < results.Count)
             {
+                // Kis futásablak: szünet (vár) és leállítás kérése
+                await progress.WaitIfPausedAsync();
+                if (progress.StopRequested)
+                {
+                    abortReason = "A futtatást a felhasználó leállította.";
+                    break;
+                }
+
                 executionCount++;
                 if (executionCount > StepFlowResolver.MaxStepExecutions)
                 {
@@ -119,19 +128,22 @@ public sealed class TestExecutionService : ITestExecutionService
                 if (state.Step.Skip)
                 {
                     state.Status = TestStatus.Skipped;
+                    progress.StepSkipped();
                     currentIndex++;
                     continue;
                 }
 
+                progress.StepStarted(state.Step.Name);
                 var stopwatch = Stopwatch.StartNew();
                 var outcome = await StepRetryExecutor.ExecuteWithRetryAsync(
-                    () => ExecuteStepAsync(target, template.ResolveStep(state.Step)),
+                    () => MacroRunner.ExecuteAsync(state.Step, target, template, s => ExecuteStepAsync(target, s)),
                     state.Step.RetryCount);
                 stopwatch.Stop();
 
                 state.Duration = stopwatch.Elapsed;
                 state.AttemptCount = outcome.AttemptCount;
                 var wasSuccess = outcome.Succeeded;
+                progress.StepFinished(wasSuccess);
 
                 if (wasSuccess)
                 {
@@ -170,6 +182,7 @@ public sealed class TestExecutionService : ITestExecutionService
         }
 
         var finishedAt = DateTime.Now;
+        progress.Finish(abortReason is not null || results.Any(r => r.Status == TestStatus.Failed));
 
         var record = new TestRunRecord
         {
@@ -265,21 +278,22 @@ public sealed class TestExecutionService : ITestExecutionService
         _ => Task.CompletedTask
     };
 
-    private async Task<byte[]?> TryGetScreenshotAsync(AutomationTarget target)
+    private async Task<(byte[]? Bytes, string? Error)> TryGetScreenshotAsync(AutomationTarget target)
     {
         try
         {
-            return target switch
+            byte[]? bytes = target switch
             {
                 AutomationTarget.Web => await _webDriver.GetScreenshotAsync(),
                 AutomationTarget.Desktop => await _desktopDriver.GetScreenshotAsync(),
                 AutomationTarget.Android => await _mobileDriver.GetScreenshotAsync(),
                 _ => null
             };
+            return (bytes, bytes is null ? "a driver nem adott vissza képet" : null);
         }
-        catch
+        catch (Exception ex)
         {
-            return null;
+            return (null, ex.Message);
         }
     }
 
@@ -301,12 +315,24 @@ public sealed class TestExecutionService : ITestExecutionService
         var shouldCapture = mode == ScreenshotCaptureMode.Always
             || (isFailure && mode == ScreenshotCaptureMode.OnErrorOnly);
 
-        if (!shouldCapture || screenshotFolder is null)
+        if (!shouldCapture)
             return;
 
-        var bytes = await TryGetScreenshotAsync(target);
-        if (bytes is null)
+        // A képernyőkép hiányának okát a lépés üzenetébe írjuk (riport, e-mail), hogy ne kelljen találgatni.
+        if (screenshotFolder is null)
+        {
+            if (isFailure)
+                state.Message += " [A képernyőkép nem készült el: nincs elérhető képernyőkép-mappa.]";
             return;
+        }
+
+        var (bytes, captureError) = await TryGetScreenshotAsync(target);
+        if (bytes is null)
+        {
+            if (isFailure)
+                state.Message += $" [A képernyőkép nem készült el: {captureError}]";
+            return;
+        }
 
         try
         {
@@ -315,10 +341,12 @@ public sealed class TestExecutionService : ITestExecutionService
             await File.WriteAllBytesAsync(fullPath, bytes);
             state.ScreenshotPath = fullPath;
         }
-        catch
+        catch (Exception ex)
         {
             // Ütemezett, felügyelet nélküli futtatásnál a képmentés hibája nem szakíthatja
             // meg a tesztet — legfeljebb az adott lépéshez nem lesz képernyőkép.
+            if (isFailure)
+                state.Message += $" [A képernyőkép mentése sikertelen: {ex.Message}]";
         }
     }
 

@@ -223,10 +223,21 @@
                         </StackPanel>
                     </Grid>
 
+                    <!-- ===================== FÜLEK ===================== -->
+                    <Border BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,0,1" Margin="0,4,0,14">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton GroupName="StepFormTabs" Content="Lépés" Style="{StaticResource FormTabStyle}" IsChecked="{Binding ShowTabMain, Mode=TwoWay}" />
+                            <RadioButton GroupName="StepFormTabs" Content="Várakozás és hibakezelés" Style="{StaticResource FormTabStyle}" IsChecked="{Binding ShowTabWait, Mode=TwoWay}" />
+                            <RadioButton GroupName="StepFormTabs" Content="Folyamat és megjegyzés" Style="{StaticResource FormTabStyle}" IsChecked="{Binding ShowTabFlow, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Visibility="{Binding ShowTabMain, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                     <Grid Margin="0,0,0,10" IsEnabled="{Binding IsLocatorNeeded}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,10,0">
@@ -244,8 +255,48 @@
                             <TextBlock Text="Lokátor (resource-id / XPath / content-desc)" Style="{StaticResource FieldLabelStyle}" />
                             <TextBox Text="{Binding NewLocator, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
+                        <Button Grid.Column="2" Content="Elem-kereső (Élő kijelző)" Style="{StaticResource GhostButtonStyle}"
+                                VerticalAlignment="Bottom" Margin="10,0,0,0"
+                                Command="{Binding OpenMirrorWindowCommand}" />
                     </Grid>
 
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
+                            <TextBlock Text="Érték (AVD név / .apk útvonal / szöveg / attribútum)" Style="{StaticResource FieldLabelStyle}"
+                                       Visibility="{Binding IsPlainValue, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}"
+                                     IsEnabled="{Binding IsValueNeeded}"
+                                     Visibility="{Binding IsPlainValue, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <TextBlock Text="Makró" Style="{StaticResource FieldLabelStyle}"
+                                       Visibility="{Binding IsMacroAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <ComboBox ItemsSource="{Binding AvailableMacros}" SelectedItem="{Binding SelectedMacro}"
+                                      Visibility="{Binding IsMacroAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <CheckBox Content="Hivatkozásként (a makró későbbi módosításait követi, a lépései nem szerkeszthetők itt)"
+                                      IsChecked="{Binding InsertMacroAsReference}" Margin="0,6,0,0"
+                                      Visibility="{Binding IsMacroAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <TextBlock Text="Ehhez a modulhoz még nincs makró. Hozz létre egyet a Makrók oldalon."
+                                       Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}"
+                                       Visibility="{Binding HasNoMacros, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            
+                            <TextBlock Text="{Binding ValueHint}" Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{StaticResource Brush.TextMuted}"
+                                   Visibility="{Binding HasValueHint, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+
+                            <TextBlock Text="Irány" Style="{StaticResource FieldLabelStyle}"
+                                       Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                            <ComboBox ItemsSource="{Binding SwipeDirections}" SelectedItem="{Binding NewValue}"
+                                      Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                        </StackPanel>
+
+                    </Grid>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding ShowTabWait, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                     <Grid Margin="0,0,0,10" IsEnabled="{Binding IsLocatorNeeded}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="150" />
@@ -258,7 +309,7 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Bottom">
-                            <TextBlock Text="Ha több egyforma lokátor is van (pl. lista minden sorában ugyanaz), itt add meg, hányadikkal dolgozzon a lépés — 1-től számolva (1 = első elem). Üresen az első elemmel."
+                            <TextBlock Text="Több egyező elemnél hányadikat használja (1-től; üresen az első)."
                                        Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
@@ -308,34 +359,17 @@
                         </StackPanel>
                     </Grid>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <!-- ===================== HIBAKEZELÉSI BEÁLLÍTÁSOK ===================== -->
+                    <StackPanel Margin="0,14,0,0">
+                        <CheckBox Content="Hiba esetén is folytatódjon a futtatás"
+                                  IsChecked="{Binding NewContinueOnError}"
+                                  Margin="0,0,0,8" />
+                        <CheckBox Content="Kihagyás (ne hajtsa végre)"
+                                  IsChecked="{Binding NewSkip}" />
+                    </StackPanel>
+                    </StackPanel>
 
-                        <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                            <TextBlock Text="Érték (AVD név / .apk útvonal / szöveg / attribútum)" Style="{StaticResource FieldLabelStyle}"
-                                       Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}" />
-                            <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding IsValueNeeded}"
-                                     Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}" />
-                            <TextBlock Text="{Binding ValueHint}" Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap"
-                                   Foreground="{StaticResource Brush.TextMuted}"
-                                   Visibility="{Binding HasValueHint, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
-
-                            <TextBlock Text="Irány" Style="{StaticResource FieldLabelStyle}"
-                                       Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
-                            <ComboBox ItemsSource="{Binding SwipeDirections}" SelectedItem="{Binding NewValue}"
-                                      Visibility="{Binding IsSwipeDirection, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
-                        </StackPanel>
-
-                        <Button Grid.Column="1" Content="{Binding AddButtonLabel}"
-                                Style="{StaticResource PrimaryButtonStyle}"
-                                VerticalAlignment="Bottom"
-                                Command="{Binding AddStepCommand}" />
-                    </Grid>
-
+                    <StackPanel Visibility="{Binding ShowTabFlow, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                     <!-- ===================== LÉPÉS MEGJEGYZÉSE ===================== -->
                     <StackPanel Margin="0,14,0,0">
                         <TextBlock Text="Megjegyzés a lépéshez (rövid leírás, nem kötelező)" Style="{StaticResource FieldLabelStyle}" />
@@ -367,23 +401,24 @@
                     </Grid>
                     <TextBlock Text="A címke a lépés saját azonosítója (automatikusan generált, felülírható) — más lépések erre hivatkozva ugorhatnak ide. Üresen hagyott ugrás-mező esetén a következő lépés jön (hiba esetén a lenti beállítás szerint)."
                                Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
-
-                    <!-- ===================== HIBAKEZELÉSI BEÁLLÍTÁSOK ===================== -->
-                    <StackPanel Margin="0,14,0,0">
-                        <CheckBox Content="Hiba esetén is folytatódjon a futtatás"
-                                  IsChecked="{Binding NewContinueOnError}"
-                                  Margin="0,0,0,8" />
-                        <CheckBox Content="Kihagyás (ne hajtsa végre)"
-                                  IsChecked="{Binding NewSkip}" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0"
+                    <!-- ===================== LÁBLÉC: szerkesztés-jelzés + mentés ===================== -->
+                    <Grid Margin="0,16,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="0"
                                 Visibility="{Binding IsEditing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                         <TextBlock Text="Lépés szerkesztése — a Mentés felülírja az eredetit."
                                    Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="0,0,10,0" />
                         <Button Content="Mégse" Style="{StaticResource GhostButtonStyle}"
                                 Command="{Binding CancelEditCommand}" />
                     </StackPanel>
+                        <Button Grid.Column="1" Content="{Binding AddButtonLabel}" Style="{StaticResource PrimaryButtonStyle}"
+                                Command="{Binding AddStepCommand}" />
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>
@@ -405,6 +440,84 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- ===================== TÖRÉSPONTNÁL MEGÁLLT ===================== -->
+                <Border Margin="20,0,20,10" Padding="14,10" CornerRadius="8"
+                        Background="{StaticResource Brush.Background}"
+                        BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
+                        Visibility="{Binding IsBreakpointPaused, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource Brush.TextPrimary}">
+                            <Run Text="⏸ Töréspontnál megállt a futás — a következő lépés:" Foreground="{StaticResource Brush.Warning}" FontWeight="SemiBold" />
+                            <Run Text="{Binding BreakpointStepName, Mode=OneWay}" />
+                        </TextBlock>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0">
+                            <Button Content="Folytatás" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0"
+                                    Command="{Binding ContinueFromBreakpointCommand}" />
+                            <Button Content="Egy lépés" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                    ToolTip="Végrehajtja ezt a lépést, majd a következő előtt újra megáll"
+                                    Command="{Binding StepOnceCommand}" />
+                            <Button Content="Leállítás" Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding StopFromBreakpointCommand}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ===================== KERESÉS, SZŰRÉS, TÖBBES MŰVELETEK ===================== -->
+                <Grid Margin="20,0,20,8"
+                      Visibility="{Binding Steps.Count, Converter={x:Static conv:IntGreaterThanZeroToVisibilityConverter.Instance}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBox Grid.Column="0" Text="{Binding StepSearchText, UpdateSourceTrigger=PropertyChanged}"
+                             ToolTip="Keresés a lépések nevében, lokátorában, értékében, címkéjében, megjegyzésében és hibaüzenetében" />
+                    <CheckBox Grid.Column="1" Content="Csak a hibás lépések" Margin="16,0,0,0" VerticalAlignment="Center"
+                              IsChecked="{Binding ShowOnlyFailedSteps}" />
+                    <Button Grid.Column="2" Content="Szűrő törlése" Style="{StaticResource LinkButtonStyle}"
+                            Foreground="{StaticResource Brush.Accent}" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding ClearStepFilterCommand}"
+                            Visibility="{Binding IsStepFilterActive, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                    <Button Grid.Column="3" Content="Látható lépések kijelölése" Style="{StaticResource LinkButtonStyle}"
+                            Foreground="{StaticResource Brush.Accent}" Margin="12,0,0,0" VerticalAlignment="Center"
+                            Command="{Binding ToggleCheckAllVisibleStepsCommand}" />
+                </Grid>
+
+                <TextBlock Text="{Binding StepFilterSummary}" Style="{StaticResource SubtleTextStyle}" Margin="20,0,20,8"
+                           Visibility="{Binding IsStepFilterActive, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+
+                <Border Margin="20,0,20,10" Padding="12,8" CornerRadius="8"
+                        Background="{StaticResource Brush.Background}"
+                        BorderBrush="{StaticResource Brush.Accent}" BorderThickness="1"
+                        Visibility="{Binding HasCheckedSteps, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                    <WrapPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CheckedStepsText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Brush.TextPrimary}" Margin="0,0,16,0" />
+                        <Button Content="Kihagyás / visszakapcsolás" Style="{StaticResource LinkButtonStyle}"
+                                Foreground="{StaticResource Brush.Accent}" Margin="0,0,14,0"
+                                Command="{Binding ToggleSkipCheckedStepsCommand}" />
+                        <Button Content="↑ Feljebb" Style="{StaticResource LinkButtonStyle}"
+                                Foreground="{StaticResource Brush.Accent}" Margin="0,0,14,0"
+                                Command="{Binding MoveCheckedStepsUpCommand}" />
+                        <Button Content="↓ Lejjebb" Style="{StaticResource LinkButtonStyle}"
+                                Foreground="{StaticResource Brush.Accent}" Margin="0,0,14,0"
+                                Command="{Binding MoveCheckedStepsDownCommand}" />
+                        <Button Content="Törlés" Style="{StaticResource LinkButtonStyle}"
+                                Foreground="{StaticResource Brush.Danger}" Margin="0,0,14,0"
+                                Command="{Binding DeleteCheckedStepsCommand}" />
+                        <Button Content="Kijelölés megszüntetése" Style="{StaticResource LinkButtonStyle}"
+                                Foreground="{StaticResource Brush.TextSecondary}"
+                                Command="{Binding ClearCheckedStepsCommand}" />
+                    </WrapPanel>
+                </Border>
+
                 <Grid Margin="20,0,20,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" SharedSizeGroup="StepDragHandle" />
@@ -414,7 +527,7 @@
                         <ColumnDefinition Width="Auto" SharedSizeGroup="StepActions" />
                     </Grid.ColumnDefinitions>
                     <Border Grid.Column="0" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="0,0,8,0">
-                        <TextBlock Text="" Width="20" />
+                        <TextBlock Text="" Width="64" />
                     </Border>
                     <Border Grid.Column="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="0,0,12,0">
                         <TextBlock Text="Művelet / Lokátor / Ért" Style="{StaticResource ColumnHeaderStyle}" />
@@ -453,12 +566,32 @@
                                     </Grid.ColumnDefinitions>
 
                                     <Border Grid.Column="0" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="0,0,8,0">
-                                        <TextBlock Text="⋮⋮" FontSize="16"
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="●" ToolTip="Töréspont (a futás ennél a lépésnél megáll)" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                    Command="{Binding DataContext.ToggleBreakpointCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource StepActionLinkButtonStyle}">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
+                                                        <Setter Property="Opacity" Value="0.35" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasBreakpoint}" Value="True">
+                                                                <Setter Property="Foreground" Value="#FF4D4D" />
+                                                                <Setter Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
+                                            <CheckBox VerticalAlignment="Center" Margin="0,0,8,0" ToolTip="Kijelölés többes művelethez"
+                                                      IsChecked="{Binding IsChecked}" />
+                                            <TextBlock Text="⋮⋮" FontSize="16"
                                                    Foreground="{StaticResource Brush.TextMuted}"
                                                    VerticalAlignment="Center"
                                                    Cursor="SizeAll"
                                                    MouseLeftButtonDown="DragHandle_MouseLeftButtonDown"
                                                    ToolTip="Húzd az átrendezéshez" />
+                                        </StackPanel>
                                     </Border>
 
                                     <Border Grid.Column="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="12,0,12,0">
@@ -547,6 +680,11 @@
                                                 Foreground="{StaticResource Brush.Accent}"
                                                 Command="{Binding DataContext.RunFromStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
+                                        <Button Content="Eddig" ToolTip="Futtatás az elejétől eddig a lépésig (a lépéssel bezárólag)"
+                                                Style="{StaticResource StepActionLinkButtonStyle}"
+                                                Foreground="{StaticResource Brush.Accent}"
+                                                Command="{Binding DataContext.RunToStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
                                         <Button Content="↑" ToolTip="Feljebb"
                                                 Style="{StaticResource StepActionLinkButtonStyle}"
                                                 Foreground="{StaticResource Brush.TextSecondary}"
@@ -562,6 +700,21 @@
                                                 Foreground="{StaticResource Brush.Accent}"
                                                 Command="{Binding DataContext.DuplicateStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
+                                        <Button Content="Kibontás" ToolTip="A makró lépéseinek beillesztése módosítható másolatként"
+                                                Foreground="{StaticResource Brush.Accent}"
+                                                Command="{Binding DataContext.ExpandMacroStepCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource LinkButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Step.Action}" Value="RunMacro">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                         <Button Content="Szerkesztés"
                                                 Style="{StaticResource StepActionLinkButtonStyle}"
                                                 Foreground="{StaticResource Brush.Accent}"
@@ -600,7 +753,7 @@
                     <TextBlock Text="{Binding IsRecording, Converter={x:Static conv:RecordingButtonLabelConverter.Instance}}" />
                 </StackPanel>
             </Button>
-            <Button Content="Riport exportálása" Style="{StaticResource GhostButtonStyle}"
+            <Button Content="Riport mentése (HTML/PDF)" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding ExportReportCommand}"
                     Visibility="{Binding HasLastRun, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
             <TextBlock Text="Fut…" Style="{StaticResource SubtleTextStyle}"

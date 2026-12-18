@@ -68,5 +68,8 @@ public enum MobileStepAction
     AssertNumber,
 
     /// <summary>Képernyőkép-összehasonlítás alaplappal — Érték: "név" vagy "név;tolerancia%".</summary>
-    AssertScreenshot
+    AssertScreenshot,
+
+    /// <summary>Makró futtatása (közös lépéssorozat) — az Érték mezőben a makró neve a Makrók oldalról.</summary>
+    RunMacro
 }

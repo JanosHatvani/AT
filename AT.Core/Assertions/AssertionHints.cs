@@ -11,6 +11,7 @@ public static class AssertionHints
         "AssertUrl" => "részlet = tartalmazza   =https://x.hu/a = pontos egyezés   ~^https://x\\.hu/.* = reguláris kifejezés",
         "AssertScreenshot" => "alapkep-nev   vagy   alapkep-nev;2   (2% eltérés megengedett). Első futásnál az alapkép létrejön.",
         "AssertVisible" or "AssertNotVisible" => "Nem kell érték, csak lokátor.",
+        "RunMacro" => "A makró neve a Makrók oldalról (pl. Bejelentkezés). A makró a teszt változóit használja.",
         _ => null
     };
 }

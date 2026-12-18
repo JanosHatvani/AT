@@ -35,6 +35,21 @@ public sealed partial class TestStepRow : ObservableObject
     [ObservableProperty]
     private int attemptCount = 1;
 
+    // A lépéslista elején lévő jelölőnégyzet (többes kijelölés: törlés, kihagyás, mozgatás).
+    // Csak futásidejű adat, nem kerül XML-be.
+    [ObservableProperty]
+    private bool isChecked;
+
+    /// <summary>Bármelyik sor kijelölése változott — a ViewModel-ek ebből frissítik a "N lépés kijelölve" sávot.</summary>
+    public static event EventHandler? CheckedChanged;
+
+    partial void OnIsCheckedChanged(bool value) => CheckedChanged?.Invoke(this, EventArgs.Empty);
+
+    // Töréspont: a futás ennél a lépésnél (a végrehajtása ELŐTT) megáll, amíg a felhasználó
+    // tovább nem engedi. Csak futásidejű adat, nem kerül XML-be.
+    [ObservableProperty]
+    private bool hasBreakpoint;
+
     // Olvasható formában, pl. "1.23 mp" — üres kötőjel, ha még nem futott.
     public string DurationText => Duration is { } d ? $"{d.TotalSeconds:0.00} mp" : "—";
 

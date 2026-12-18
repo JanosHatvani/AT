@@ -78,6 +78,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     /// <summary>A folyamatban lévő (vagy legutóbb befejezett) futtatás képernyőkép-mappája — null, ha ehhez a futtatáshoz nem készül kép.</summary>
     private string? _currentRunScreenshotFolder;
+    private AT.App.Services.RunProgressHandle? _progress;
 
     /// <summary>A legutóbbi futtatás összegzése — a "Riport exportálása" gomb ezt írja ki HTML-be.</summary>
     private TestRunRecord? _lastRunRecord;
@@ -161,7 +162,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         //MobileStepAction.StartEmulator,
         MobileStepAction.LaunchApp, MobileStepAction.Swipe,
-        MobileStepAction.Wait, MobileStepAction.Close, MobileStepAction.AssertScreenshot,
+        MobileStepAction.Wait, MobileStepAction.Close, MobileStepAction.AssertScreenshot, MobileStepAction.RunMacro,
         //MobileStepAction.StopEmulator
     };
 
@@ -357,6 +358,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         _driver = driver;
         _notificationService = notificationService;
+        TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
+        Steps.CollectionChanged += (_, _) => RefreshStepSelectionInfo();
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
@@ -412,8 +415,106 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         OpenMirrorWindow();
     }
 
+    // ===================== MAKRÓ VÁLASZTÓ (csak az ehhez a modulhoz készült makrók) =====================
+
+    public ObservableCollection<string> AvailableMacros { get; } = new();
+
+    public bool IsMacroAction => NewAction == MobileStepAction.RunMacro;
+    public bool IsPlainValue => !IsMacroAction && !IsSwipeDirection;
+    public bool HasNoMacros => IsMacroAction && AvailableMacros.Count == 0;
+
+    [ObservableProperty]
+    private string? selectedMacro;
+
+    // A lépés-szerkesztő fülei (Lépés / Várakozás és hibakezelés / Folyamat és megjegyzés)
+    [ObservableProperty]
+    private bool showTabMain = true;
+
+    [ObservableProperty]
+    private bool showTabWait;
+
+    [ObservableProperty]
+    private bool showTabFlow;
+
+    // Alapból a makró lépései másolatként kerülnek a tesztbe (módosíthatók). Ha be van jelölve,
+    // egyetlen "Makró futtatása" lépés lesz, ami futáskor a Makrók oldalon lévő aktuális változatot használja.
+    [ObservableProperty]
+    private bool insertMacroAsReference;
+
+    private async Task InsertMacroStepsAsync(string macroName, int? replaceIndex)
+    {
+        var service = MacroService.Current;
+        if (service is null)
+            return;
+
+        var existing = Steps.Select(r => r.Step).ToList();
+        if (replaceIndex is int removeAt && removeAt >= 0 && removeAt < existing.Count)
+            existing.RemoveAt(removeAt);
+
+        var copies = await service.CreateStepCopiesAsync(macroName, AutomationTarget.Android, existing);
+        if (copies is null)
+        {
+            _notificationService.Show($"A(z) „{macroName}” makró nem található.", NotificationType.Error);
+            return;
+        }
+
+        var at = replaceIndex ?? Steps.Count;
+        if (replaceIndex is int idx && idx >= 0 && idx < Steps.Count)
+            Steps.RemoveAt(idx);
+        else
+            at = Steps.Count;
+
+        foreach (var copy in copies)
+            Steps.Insert(at++, new TestStepRow { Step = copy });
+
+        _notificationService.Show($"A(z) „{macroName}” makró {copies.Count} lépése beillesztve — most már módosíthatók.", NotificationType.Success);
+    }
+
+    [RelayCommand]
+    private async Task ExpandMacroStepAsync(TestStepRow? row)
+    {
+        if (row is null || row.Step.Action != MacroService.ActionName)
+            return;
+
+        await InsertMacroStepsAsync(row.Step.Value ?? "", Steps.IndexOf(row));
+    }
+
+    partial void OnSelectedMacroChanged(string? value)
+    {
+        if (!string.IsNullOrEmpty(value))
+            NewValue = value;
+    }
+
+    private async Task RefreshMacrosAsync()
+    {
+        var service = MacroService.Current;
+        if (service is null)
+            return;
+
+        try
+        {
+            var (macros, _) = await service.LoadAllAsync();
+            AvailableMacros.Clear();
+            foreach (var macro in macros.Where(x => x.Target == AutomationTarget.Android))
+                AvailableMacros.Add(macro.Name);
+
+            SelectedMacro = AvailableMacros.FirstOrDefault(n => string.Equals(n, NewValue, StringComparison.CurrentCultureIgnoreCase));
+        }
+        catch (Exception)
+        {
+            AvailableMacros.Clear();
+        }
+
+        OnPropertyChanged(nameof(HasNoMacros));
+    }
+
     partial void OnNewActionChanged(MobileStepAction value)
     {
+        OnPropertyChanged(nameof(IsMacroAction));
+        OnPropertyChanged(nameof(IsPlainValue));
+        OnPropertyChanged(nameof(HasNoMacros));
+        if (IsMacroAction)
+            _ = RefreshMacrosAsync();
         OnPropertyChanged(nameof(IsLocatorNeeded));
         OnPropertyChanged(nameof(IsValueNeeded));
         OnPropertyChanged(nameof(ValueHint));
@@ -576,6 +677,20 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     [RelayCommand]
     private void AddStep()
     {
+        if (IsMacroAction && !AvailableMacros.Contains(NewValue ?? ""))
+        {
+            _notificationService.Show("Válassz egy makrót a listából (a Makrók oldalon hozhatsz létre ehhez a modulhoz).", NotificationType.Warning);
+            return;
+        }
+
+        if (IsMacroAction && !InsertMacroAsReference && _editingRow is null)
+        {
+            var macroName = NewValue ?? "";
+            _ = InsertMacroStepsAsync(macroName, null);
+            CancelEdit();
+            return;
+        }
+
         if (IsLocatorNeeded && string.IsNullOrWhiteSpace(NewLocator))
         {
             _notificationService.Show("A lokátor mező kötelező ehhez a lépéstípushoz.", NotificationType.Warning);
@@ -664,6 +779,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private void CancelEdit()
     {
         _editingRow = null;
+        ShowTabMain = true;
 
         // StartEmulator helyett LaunchApp az alapértelmezett visszaállási érték is,
         // hogy szerkesztés/megszakítás után is a valós-eszközös munkafolyamathoz
@@ -751,6 +867,241 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         _notificationService.Show("Ütemezés létrehozva.", NotificationType.Success);
     }
+
+    // ===================== LÉPÉSLISTA: KERESÉS, SZŰRÉS, TÖBBES KIJELÖLÉS =====================
+
+    [ObservableProperty]
+    private string stepSearchText = string.Empty;
+
+    [ObservableProperty]
+    private bool showOnlyFailedSteps;
+
+    private System.ComponentModel.ICollectionView StepsView => System.Windows.Data.CollectionViewSource.GetDefaultView(Steps);
+
+    public bool IsStepFilterActive => !string.IsNullOrWhiteSpace(StepSearchText) || ShowOnlyFailedSteps;
+    public int CheckedStepCount => Steps.Count(r => r.IsChecked);
+    public bool HasCheckedSteps => CheckedStepCount > 0;
+    public string CheckedStepsText => $"{CheckedStepCount} lépés kijelölve";
+    public string StepFilterSummary => $"{StepsView.Cast<object>().Count()} / {Steps.Count} lépés látszik";
+
+    partial void OnStepSearchTextChanged(string value) => ApplyStepFilter();
+    partial void OnShowOnlyFailedStepsChanged(bool value) => ApplyStepFilter();
+
+    private bool StepMatchesFilter(object item)
+    {
+        if (item is not TestStepRow row)
+            return true;
+
+        if (ShowOnlyFailedSteps && row.Status != TestStatus.Failed)
+            return false;
+
+        var text = StepSearchText?.Trim();
+        if (string.IsNullOrEmpty(text))
+            return true;
+
+        var step = row.Step;
+        foreach (var part in new[] { step.Name, step.Locator, step.Value, step.Label, step.Note, step.Action, step.TargetLocator, row.Message })
+        {
+            if (!string.IsNullOrEmpty(part) && part.Contains(text, StringComparison.CurrentCultureIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private void ApplyStepFilter()
+    {
+        StepsView.Filter = IsStepFilterActive ? StepMatchesFilter : null;
+        StepsView.Refresh();
+        RefreshStepSelectionInfo();
+    }
+
+    /// <summary>A futás végén hívjuk: a "csak hibás" szűrő az új státuszokhoz igazodik.</summary>
+    private void RefreshStepFilterAfterRun()
+    {
+        if (ShowOnlyFailedSteps)
+            ApplyStepFilter();
+    }
+
+    private void RefreshStepSelectionInfo()
+    {
+        OnPropertyChanged(nameof(IsStepFilterActive));
+        OnPropertyChanged(nameof(CheckedStepCount));
+        OnPropertyChanged(nameof(HasCheckedSteps));
+        OnPropertyChanged(nameof(CheckedStepsText));
+        OnPropertyChanged(nameof(StepFilterSummary));
+    }
+
+    [RelayCommand]
+    private void ClearStepFilter()
+    {
+        StepSearchText = string.Empty;
+        ShowOnlyFailedSteps = false;
+    }
+
+    /// <summary>A jelenleg látható (szűrt) sorokat jelöli ki; ha már mind ki van jelölve, megszünteti.</summary>
+    [RelayCommand]
+    private void ToggleCheckAllVisibleSteps()
+    {
+        var visible = StepsView.Cast<TestStepRow>().ToList();
+        var allChecked = visible.Count > 0 && visible.All(r => r.IsChecked);
+        foreach (var row in visible)
+            row.IsChecked = !allChecked;
+    }
+
+    [RelayCommand]
+    private void ClearCheckedSteps()
+    {
+        foreach (var row in Steps)
+            row.IsChecked = false;
+    }
+
+    private List<TestStepRow> CheckedRows() => Steps.Where(r => r.IsChecked).ToList();
+
+    [RelayCommand]
+    private void DeleteCheckedSteps()
+    {
+        var rows = CheckedRows();
+        if (rows.Count == 0)
+            return;
+
+        var confirmed = ConfirmDialog.Show(
+            Application.Current.MainWindow,
+            "Kijelölt lépések törlése",
+            $"Biztosan törlöd a kijelölt {rows.Count} lépést?",
+            confirmButtonText: "Törlés",
+            isDestructive: true);
+
+        if (!confirmed)
+            return;
+
+        foreach (var row in rows)
+        {
+            if (_editingRow == row)
+                CancelEdit();
+
+            Steps.Remove(row);
+        }
+
+        RefreshStepSelectionInfo();
+        _notificationService.Show($"{rows.Count} lépés törölve.", NotificationType.Success);
+    }
+
+    /// <summary>Ha a kijelöltek között van aktív lépés, mindet kihagyja; ha mind ki van hagyva, visszakapcsolja őket.</summary>
+    [RelayCommand]
+    private void ToggleSkipCheckedSteps()
+    {
+        var rows = CheckedRows();
+        if (rows.Count == 0)
+            return;
+
+        var skip = rows.Any(r => !r.Step.Skip);
+        foreach (var row in rows)
+        {
+            // Új Step-példány (ugyanazzal az azonosítóval), hogy a lista címkéi frissüljenek.
+            var copy = row.Step.CloneWithId(row.Step.Id);
+            copy.Skip = skip;
+            row.Step = copy;
+            row.Status = TestStatus.NotRun;
+            row.Message = null;
+        }
+
+        _notificationService.Show(skip ? $"{rows.Count} lépés kihagyva." : $"{rows.Count} lépés újra aktív.", NotificationType.Success);
+    }
+
+    [RelayCommand]
+    private void MoveCheckedStepsUp()
+    {
+        // Fentről lefelé haladva minden kijelölt lépés eggyel feljebb lép, a blokk egybe marad.
+        for (var i = 1; i < Steps.Count; i++)
+        {
+            if (Steps[i].IsChecked && !Steps[i - 1].IsChecked)
+                Steps.Move(i, i - 1);
+        }
+    }
+
+    [RelayCommand]
+    private void MoveCheckedStepsDown()
+    {
+        for (var i = Steps.Count - 2; i >= 0; i--)
+        {
+            if (Steps[i].IsChecked && !Steps[i + 1].IsChecked)
+                Steps.Move(i, i + 1);
+        }
+    }
+
+    // ===================== FUTTATÁS EDDIG + TÖRÉSPONT =====================
+
+    [ObservableProperty]
+    private bool isBreakpointPaused;
+
+    [ObservableProperty]
+    private string breakpointStepName = string.Empty;
+
+    // "Egy lépés": a következő lépés előtt újra megáll
+    private bool _stepOnce;
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task RunToStepAsync(TestStepRow? row)
+    {
+        var endIndex = row is null ? -1 : Steps.IndexOf(row);
+        if (endIndex < 0)
+            return Task.CompletedTask;
+
+        return RunStepsCoreAsync(startIndex: 0, endIndex: endIndex);
+    }
+
+    [RelayCommand]
+    private void ToggleBreakpoint(TestStepRow? row)
+    {
+        if (row is not null)
+            row.HasBreakpoint = !row.HasBreakpoint;
+    }
+
+    [RelayCommand]
+    private void ClearBreakpoints()
+    {
+        foreach (var row in Steps)
+            row.HasBreakpoint = false;
+    }
+
+    private async Task PauseAtBreakpointAsync(TestStepRow row)
+    {
+        if (_progress is null)
+            return;
+
+        _stepOnce = false;
+        BreakpointStepName = row.Step.Name;
+        IsBreakpointPaused = true;
+        SelectedStep = row;
+        _progress.PauseAtBreakpoint(row.Step.Name);
+
+        await _progress.WaitIfPausedAsync();
+
+        IsBreakpointPaused = false;
+        if (_progress.StopRequested)
+        {
+            _abortRequested = true;
+            _notificationService.Show("A futtatás leállítva.", NotificationType.Warning);
+        }
+    }
+
+    [RelayCommand]
+    private void ContinueFromBreakpoint()
+    {
+        _stepOnce = false;
+        _progress?.Resume();
+    }
+
+    [RelayCommand]
+    private void StepOnce()
+    {
+        _stepOnce = true;
+        _progress?.Resume();
+    }
+
+    [RelayCommand]
+    private void StopFromBreakpoint() => _progress?.RequestStop();
 
     [RelayCommand]
     private void RemoveStep(TestStepRow row)
@@ -863,7 +1214,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         _notificationService.Show("A kézi futtatás megszakítása az ütemezett feladat miatt — a jelenlegi lépés után leáll.", NotificationType.Warning);
     }
 
-    private async Task RunStepsCoreAsync(int startIndex)
+    private async Task RunStepsCoreAsync(int startIndex, int? endIndex = null)
     {
         if (string.IsNullOrWhiteSpace(SelectedCategoryId))
         {
@@ -904,6 +1255,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         _abortRequested = false;
         _schedulerService.SetModuleBusy(AutomationTarget.Android, true, RequestAbortFromScheduler);
+        _progress = AT.App.Services.RunProgressService.Instance.Begin(TestName, AutomationTarget.Android, Steps.Count, scheduled: false);
 
         RunStepsCommand.NotifyCanExecuteChanged();
 
@@ -921,6 +1273,17 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
             while (currentIndex is >= 0 && currentIndex < Steps.Count)
             {
+                // Kis futásablak: szünet (vár) és leállítás kérése
+                if (_progress is not null)
+                {
+                    await _progress.WaitIfPausedAsync();
+                    if (_progress.StopRequested)
+                    {
+                        _abortRequested = true;
+                        _notificationService.Show("A futtatás leállítva.", NotificationType.Warning);
+                    }
+                }
+
                 if (_abortRequested)
                     break;
 
@@ -931,7 +1294,19 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                     break;
                 }
 
+                // "Futtatás eddig": a cél-lépés után leáll
+                if (endIndex is int lastIndex && currentIndex > lastIndex)
+                    break;
+
                 var row = Steps[currentIndex];
+
+                // Töréspont vagy "Egy lépés": a lépés végrehajtása előtt megáll
+                if ((row.HasBreakpoint || _stepOnce) && !row.Step.Skip)
+                {
+                    await PauseAtBreakpointAsync(row);
+                    if (_abortRequested)
+                        break;
+                }
 
                 row.Message = null;
                 row.Duration = null;
@@ -940,11 +1315,13 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 if (row.Step.Skip)
                 {
                     row.Status = TestStatus.Skipped;
+                    _progress?.StepSkipped();
                     currentIndex++;
                     continue;
                 }
 
                 row.Status = TestStatus.Running;
+                _progress?.StepStarted(row.Step.Name);
                 var stopwatch = Stopwatch.StartNew();
                 bool wasSuccess;
 
@@ -963,11 +1340,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                     attempt++;
                     try
                     {
-                        var result = await _driver.ExecuteStepAsync(template.ResolveStep(row.Step));
+                        var result = await AT.App.Services.MacroRunner.ExecuteWithResultAsync(row.Step, AutomationTarget.Android, template, s => _driver.ExecuteStepAsync(s));
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
                         row.Status = TestStatus.Passed;
                         await CaptureScreenshotIfNeededAsync(row, isFailure: false);
+                        _progress?.StepFinished(true);
                         wasSuccess = true;
 
                         if (!string.IsNullOrEmpty(result))
@@ -1013,6 +1391,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                             NotificationType.Error);
 
                         await CaptureScreenshotIfNeededAsync(row, isFailure: true);
+                        _progress?.StepFinished(false);
                         wasSuccess = false;
                         break;
                     }
@@ -1048,6 +1427,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             IsRunning = false;
             
             RunStepsCommand.NotifyCanExecuteChanged();
+
+            _progress?.Finish(Steps.Any(s => s.Status == TestStatus.Failed));
+            RefreshStepFilterAfterRun();
+            _progress = null;
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);
 
@@ -1114,7 +1497,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     /// <summary>A legutóbbi futtatás HTML riportjának exportálása fájlba, majd megnyitása böngészőben.</summary>
     [RelayCommand]
-    private void ExportReport()
+    private async Task ExportReportAsync()
     {
         if (_lastRunRecord is null)
         {
@@ -1122,29 +1505,9 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
-        {
-            Title = "Riport exportálása",
-            Filter = "HTML fájl (*.html)|*.html",
-            DefaultExt = ".html",
-            FileName = string.IsNullOrWhiteSpace(TestName) ? "mobil-riport.html" : $"{TestName}-riport.html"
-        };
-
-        if (dialog.ShowDialog() != true)
-            return;
-
-        try
-        {
-            var html = _reportService.GenerateHtml(_lastRunRecord);
-            File.WriteAllText(dialog.FileName, html);
-            _notificationService.Show("Riport elmentve.", NotificationType.Success);
-
-            Process.Start(new ProcessStartInfo(dialog.FileName) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            _notificationService.Show($"Riport exportálása sikertelen: {ex.Message}", NotificationType.Error);
-        }
+        var result = await ReportExporter.ExportAsync(_lastRunRecord, _reportService, TestName);
+        if (result is not null)
+            _notificationService.Show(result.Message, result.Success ? NotificationType.Success : NotificationType.Error);
     }
 
     private bool CanRun() => !IsRunning && Steps.Count > 0 && !string.IsNullOrWhiteSpace(SelectedCategoryId) && !IsAndroidSdkMissing;
@@ -1928,6 +2291,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
         MobileStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
         MobileStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
+        MobileStepAction.RunMacro => $"Makró futtatása → {value}",
         MobileStepAction.Close => "Alkalmazás bezárása",
         //MobileStepAction.StopEmulator => "Emulátor leállítása",
         _ => action.ToString()

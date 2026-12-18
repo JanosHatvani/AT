@@ -11,6 +11,45 @@
             <Setter Property="Margin" Value="0,4,0,0" />
             <Setter Property="Foreground" Value="{StaticResource Brush.TextMuted}" />
         </Style>
+        <!-- A jelszómező a TextBox-okkal azonos megjelenést kap -->
+        <Style x:Key="ThemedPasswordBoxStyle" TargetType="PasswordBox">
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+            <Setter Property="CaretBrush" Value="{StaticResource Brush.TextPrimary}" />
+            <Setter Property="Background" Value="{StaticResource Brush.Background}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="PasswordChar" Value="•" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="PasswordBox">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="Center" Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.TextMuted}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Brush.Accent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <StackPanel MaxWidth="640" HorizontalAlignment="Left">
@@ -144,6 +183,11 @@
                         Command="{Binding OpenBaselineManagerCommand}" />
                 <TextBlock Text="A „Képernyőkép egyezik” ellenőrző lépések alapképei: megnézés, elfogadás az aktuális képpel, csere fájlból, törlés."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+
+                <CheckBox Content="Futás közben kis futásablak (jobb alsó sarok), a főablak a tálcára kerül"
+                          IsChecked="{Binding ShowRunOverlay}" Margin="0,16,0,0" />
+                <TextBlock Text="A kis ablakon látszik a haladás és az eltelt idő, és innen szüneteltethető vagy leállítható a futás. A futás végén a főablak visszatér."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
@@ -185,6 +229,20 @@
                             Command="{Binding BrowseSavedTestsFolderCommand}" />
                 </Grid>
                 <TextBlock Text="Ide kerülnek a lépéssorokból mentett tesztek (XML), és ezeket listázza a Mentett tesztek oldal. Ha üresen hagyod, az Asztalon lévő „Test” mappát használja (ha nincs, létrehozza)."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+
+                <TextBlock Text="Makrók mappája" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding MacrosFolderPath, UpdateSourceTrigger=PropertyChanged}"
+                             Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding BrowseMacrosFolderCommand}" />
+                </Grid>
+                <TextBlock Text="A Makrók oldal ide menti és innen olvassa a közös lépéssorozatokat. Ha üresen hagyod, a mentési mappa „Makrók” almappáját használja."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
@@ -244,7 +302,7 @@
 
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="SMTP jelszó" Style="{StaticResource FieldLabelStyle}" />
-                        <PasswordBox x:Name="SmtpPasswordBox"
+                        <PasswordBox x:Name="SmtpPasswordBox" Style="{StaticResource ThemedPasswordBoxStyle}"
                                      PasswordChanged="SmtpPasswordBox_PasswordChanged" />
                     </StackPanel>
                 </Grid>

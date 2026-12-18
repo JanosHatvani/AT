@@ -125,7 +125,7 @@
                                                 Visibility="{Binding HasFailures, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"
                                                 Command="{Binding DataContext.RerunOnlyFailedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
-                                        <Button Content="Riport"
+                                        <Button Content="Riport (HTML/PDF)"
                                                 Style="{StaticResource LinkButtonStyle}"
                                                 Foreground="{StaticResource Brush.Accent}"
                                                 Command="{Binding DataContext.ExportReportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

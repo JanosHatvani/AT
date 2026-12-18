@@ -121,6 +121,35 @@ public sealed class TestStep
     /// <summary>Rövid, szabad szöveges megjegyzés a lépéshez (a lépés "leírása") — a futtatást
     /// nem befolyásolja, csak a lépéslistában és a Mentett tesztek nézetben jelenik meg.</summary>
     public string? Note { get; set; }
+
+    /// <summary>Független másolat új azonosítóval (pl. makró lépéseinek beillesztéséhez).</summary>
+    public TestStep CloneWithNewId() => CloneWithId(Guid.NewGuid().ToString("N"));
+
+    /// <summary>Független másolat ugyanazzal (vagy megadott) azonosítóval.</summary>
+    public TestStep CloneWithId(string id) => new()
+    {
+        Id = id,
+        Name = Name,
+        Target = Target,
+        Action = Action,
+        Locator = Locator,
+        LocatorType = LocatorType,
+        Value = Value,
+        TargetLocator = TargetLocator,
+        TargetLocatorType = TargetLocatorType,
+        ElementIndex = ElementIndex,
+        TimeoutSeconds = TimeoutSeconds,
+        WaitStrategy = WaitStrategy,
+        ContinueOnError = ContinueOnError,
+        Skip = Skip,
+        RetryCount = RetryCount,
+        FallbackLocator = FallbackLocator,
+        FallbackLocatorType = FallbackLocatorType,
+        Label = Label,
+        OnSuccessGoToLabel = OnSuccessGoToLabel,
+        OnFailureGoToLabel = OnFailureGoToLabel,
+        Note = Note
+    };
 }
 
 /// <summary>Egy lefuttatott lépés eredménye — ez kerül majd a statisztika modulba.</summary>

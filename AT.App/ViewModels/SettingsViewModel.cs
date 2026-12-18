@@ -109,6 +109,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? savedTestsFolderPath;
 
+    // Ha üres, a makrók a mentett tesztek mappájának "Makrók" almappájába kerülnek
+    [ObservableProperty]
+    private string? macrosFolderPath;
+
+    // Futás közben a főablak a tálcára kerül, és a jobb alsó sarokban kis futásablak jelenik meg
+    [ObservableProperty]
+    private bool showRunOverlay = true;
+
     // ===================== RIPORT-EMAIL (ütemezett futtatás után) =====================
 
     // Ha be van kapcsolva, egy ütemezett (automatikus) futtatás után riport-emailt küld
@@ -300,6 +308,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotFolderPath = s.ScreenshotFolderPath;
         TestHistoryFolderPath = s.TestHistoryFolderPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
+        MacrosFolderPath = s.MacrosFolderPath;
+        ShowRunOverlay = s.ShowRunOverlay;
 
         EmailNotificationsEnabled = s.EmailNotificationsEnabled;
         EmailSendMode = s.EmailSendMode;
@@ -381,6 +391,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void BrowseMacrosFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Makrók mappájának kiválasztása" };
+        if (dialog.ShowDialog() == true)
+            MacrosFolderPath = dialog.FolderName;
+    }
+
+    [RelayCommand]
     private async Task SaveAsync()
     {
         var s = _settingsService.Current;
@@ -395,6 +413,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
         s.TestHistoryFolderPath = NullIfEmpty(TestHistoryFolderPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
+        s.MacrosFolderPath = NullIfEmpty(MacrosFolderPath);
+        s.ShowRunOverlay = ShowRunOverlay;
 
         s.EmailNotificationsEnabled = EmailNotificationsEnabled;
         s.EmailSendMode = EmailSendMode;
@@ -451,6 +471,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotFolderPath = null;
         TestHistoryFolderPath = null;
         SavedTestsFolderPath = null;
+        MacrosFolderPath = null;
+        ShowRunOverlay = true;
         IsDarkTheme = false;
 
         EmailNotificationsEnabled = false;

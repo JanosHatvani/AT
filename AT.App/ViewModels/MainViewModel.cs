@@ -20,6 +20,27 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IRelayCommand<Type> NavigateCommand { get; }
 
+    // ===================== TÁLCAGOMB: FUTÁS KÖZBENI HALADÁS =====================
+    // A Windows tálcán az AT Studio gombja mutatja a futó tesztek haladását (zöld sáv, hibánál piros).
+
+    public System.Windows.Shell.TaskbarItemProgressState TaskbarProgressState
+    {
+        get
+        {
+            var progress = RunProgressService.Instance;
+            if (!progress.HasActive)
+                return System.Windows.Shell.TaskbarItemProgressState.None;
+
+            return progress.AnyFailed
+                ? System.Windows.Shell.TaskbarItemProgressState.Error
+                : System.Windows.Shell.TaskbarItemProgressState.Normal;
+        }
+    }
+
+    public double TaskbarProgressValue => RunProgressService.Instance.OverallFraction;
+
+    public string TaskbarDescription => RunProgressService.Instance.Summary;
+
     // Az oldalsáv állapota: kinyitva (ikon + felirat) vagy összecsukva (csak ikonok).
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SidebarWidth))]
@@ -36,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsMobileActive => CurrentViewModel is MobileTestViewModel;
     public bool IsSavedTestsActive => CurrentViewModel is SavedTestsViewModel;
     public bool IsTestPacksActive => CurrentViewModel is TestPacksViewModel;
+    public bool IsMacrosActive => CurrentViewModel is MacrosViewModel;
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
@@ -50,6 +72,12 @@ public sealed partial class MainViewModel : ObservableObject
         _androidSdkInstallerService = androidSdkInstallerService;
 
         _navigationService.CurrentViewModelChanged += OnCurrentViewModelChanged;
+        RunProgressService.Instance.Changed += (_, _) =>
+        {
+            OnPropertyChanged(nameof(TaskbarProgressState));
+            OnPropertyChanged(nameof(TaskbarProgressValue));
+            OnPropertyChanged(nameof(TaskbarDescription));
+        };
         NavigateCommand = new RelayCommand<Type>(OnNavigateRequested);
 
         _navigationService.NavigateTo<DashboardViewModel>();
@@ -89,6 +117,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsMobileActive));
         OnPropertyChanged(nameof(IsSavedTestsActive));
         OnPropertyChanged(nameof(IsTestPacksActive));
+        OnPropertyChanged(nameof(IsMacrosActive));
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));
@@ -114,6 +143,10 @@ public sealed partial class MainViewModel : ObservableObject
         // A Tesztcsomagok nézet is minden odalátogatáskor újratölti a csomagokat és a mentett teszteket.
         if (viewModel is TestPacksViewModel testPacksViewModel && !testPacksViewModel.IsEditing)
             testPacksViewModel.LoadCommand.Execute(null);
+
+        // A Makrók nézet is minden odalátogatáskor újraolvassa a mappát és a mentett teszteket.
+        if (viewModel is MacrosViewModel macrosViewModel)
+            macrosViewModel.LoadCommand.Execute(null);
 
         // A Mobil nézetre navigáláskor (akár telepítettük most az SDK-t, akár korábban
         // már megvolt, akár a felhasználó "Nem"-et választott) frissítjük az SDK-állapot
