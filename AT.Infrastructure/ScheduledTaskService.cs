@@ -49,13 +49,12 @@ public sealed class ScheduledTaskService : IScheduledTaskService
 
     private string ResolveFilePath()
     {
-        var root = HistoryFolders.ResolveRoot(_settingsService);
+        // Ha nincs külön mappa megadva, a régi (lapos) szerkezetből áthelyezi a fájlt az alapértelmezett
+        // "schedules" almappába — csak akkor, ha ott még nincs ilyen fájl, így nem írja felül a meglévőt.
+        if (string.IsNullOrWhiteSpace(_settingsService.Current.SchedulesFolderPath))
+            HistoryFolders.MigrateLegacyFile(HistoryFolders.ResolveRoot(_settingsService), FileName, HistoryFolders.SchedulesFolderName);
 
-        // A régi (lapos) szerkezetből áthelyezi a fájlt az új "schedules" almappába —
-        // csak akkor, ha az új helyen még nincs ilyen fájl, így nem írja felül a meglévőt.
-        HistoryFolders.MigrateLegacyFile(root, FileName, HistoryFolders.SchedulesFolderName);
-
-        var folder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.SchedulesFolderName);
+        var folder = HistoryFolders.SchedulesFolder(_settingsService);
         return Path.Combine(folder, FileName);
     }
 

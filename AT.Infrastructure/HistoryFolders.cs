@@ -34,6 +34,40 @@ public static class HistoryFolders
             : folder;
     }
 
+    /// <summary>Egy adat-típus tényleges mappája: a külön megadott útvonal, ha van, különben a
+    /// gyökér megfelelő almappája. A régi, lapos szerkezetű fájlokat csak az alapértelmezett
+    /// helyre migrálja (külön megadott mappába nem nyúl).</summary>
+    public static string ResolveFolder(ISettingsService settingsService, string? overridePath, string subfolderName, bool create = true)
+    {
+        string path;
+        if (string.IsNullOrWhiteSpace(overridePath))
+        {
+            var root = ResolveRoot(settingsService);
+            MigrateLegacyRunsAndCategories(root);
+            path = Path.Combine(root, subfolderName);
+        }
+        else
+        {
+            path = overridePath;
+        }
+
+        if (create)
+            Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public static string RunsFolder(ISettingsService s, bool create = true)
+        => ResolveFolder(s, s.Current.RunsFolderPath, RunsFolderName, create);
+
+    public static string ReportsFolder(ISettingsService s, bool create = true)
+        => ResolveFolder(s, s.Current.ReportsFolderPath, ReportsFolderName, create);
+
+    public static string CategoriesFolder(ISettingsService s, bool create = true)
+        => ResolveFolder(s, s.Current.CategoriesFolderPath, CategoriesFolderName, create);
+
+    public static string SchedulesFolder(ISettingsService s, bool create = true)
+        => ResolveFolder(s, s.Current.SchedulesFolderPath, SchedulesFolderName, create);
+
     /// <summary>Visszaadja (és létrehozza) a gyökér adott almappáját.</summary>
     public static string EnsureSubfolder(string root, string subfolderName)
     {

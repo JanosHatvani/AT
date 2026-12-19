@@ -113,6 +113,54 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? macrosFolderPath;
 
+    // Ha üresek, az előzmény-gyökér (TestHistoryFolderPath) "runs" / "reports" / "categories" / "schedules" almappáját használja
+    [ObservableProperty]
+    private string? runsFolderPath;
+
+    [ObservableProperty]
+    private string? reportsFolderPath;
+
+    [ObservableProperty]
+    private string? categoriesFolderPath;
+
+    [ObservableProperty]
+    private string? schedulesFolderPath;
+
+    // ===== A ténylegesen használt mappák (a mező üres értékénél látszik, hová kerül az adat) =====
+
+    private static string DesktopPath => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+    private static string Pick(string? configured, string fallback) => string.IsNullOrWhiteSpace(configured) ? fallback : configured;
+
+    private string HistoryRootEffective => Pick(TestHistoryFolderPath, DesktopPath);
+    private string SavedTestsEffective => Pick(SavedTestsFolderPath, System.IO.Path.Combine(DesktopPath, "Test"));
+
+    public string HistoryRootEffectivePath => HistoryRootEffective;
+    public string RunsEffectivePath => Pick(RunsFolderPath, System.IO.Path.Combine(HistoryRootEffective, "runs"));
+    public string ReportsEffectivePath => Pick(ReportsFolderPath, System.IO.Path.Combine(HistoryRootEffective, "reports"));
+    public string CategoriesEffectivePath => Pick(CategoriesFolderPath, System.IO.Path.Combine(HistoryRootEffective, "categories"));
+    public string SchedulesEffectivePath => Pick(SchedulesFolderPath, System.IO.Path.Combine(HistoryRootEffective, "schedules"));
+    public string SavedTestsEffectivePath => SavedTestsEffective;
+    public string MacrosEffectivePath => Pick(MacrosFolderPath, System.IO.Path.Combine(SavedTestsEffective, "Makrók"));
+
+    private void RaiseFolderPreviews()
+    {
+        OnPropertyChanged(nameof(HistoryRootEffectivePath));
+        OnPropertyChanged(nameof(RunsEffectivePath));
+        OnPropertyChanged(nameof(ReportsEffectivePath));
+        OnPropertyChanged(nameof(CategoriesEffectivePath));
+        OnPropertyChanged(nameof(SchedulesEffectivePath));
+        OnPropertyChanged(nameof(SavedTestsEffectivePath));
+        OnPropertyChanged(nameof(MacrosEffectivePath));
+    }
+
+    partial void OnTestHistoryFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnRunsFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnReportsFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnCategoriesFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnSchedulesFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnSavedTestsFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnMacrosFolderPathChanged(string? value) => RaiseFolderPreviews();
+
     // Futás közben a főablak a tálcára kerül, és a jobb alsó sarokban kis futásablak jelenik meg
     [ObservableProperty]
     private bool showRunOverlay = true;
@@ -309,6 +357,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         TestHistoryFolderPath = s.TestHistoryFolderPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
         MacrosFolderPath = s.MacrosFolderPath;
+        RunsFolderPath = s.RunsFolderPath;
+        ReportsFolderPath = s.ReportsFolderPath;
+        CategoriesFolderPath = s.CategoriesFolderPath;
+        SchedulesFolderPath = s.SchedulesFolderPath;
         ShowRunOverlay = s.ShowRunOverlay;
 
         EmailNotificationsEnabled = s.EmailNotificationsEnabled;
@@ -366,6 +418,56 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void OpenBaselineManager()
         => new AT.App.Views.BaselineManagerWindow { Owner = System.Windows.Application.Current.MainWindow }.ShowDialog();
 
+    /// <summary>Közös mappa-tallózó a "Mappák" szakaszhoz; a kulcs azt adja meg, melyik mezőt tölti ki.</summary>
+    [RelayCommand]
+    private void BrowseFolder(string? key)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Mappa kiválasztása" };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        switch (key)
+        {
+            case "history": TestHistoryFolderPath = dialog.FolderName; break;
+            case "runs": RunsFolderPath = dialog.FolderName; break;
+            case "reports": ReportsFolderPath = dialog.FolderName; break;
+            case "categories": CategoriesFolderPath = dialog.FolderName; break;
+            case "schedules": SchedulesFolderPath = dialog.FolderName; break;
+            case "saved": SavedTestsFolderPath = dialog.FolderName; break;
+            case "macros": MacrosFolderPath = dialog.FolderName; break;
+        }
+    }
+
+    /// <summary>Megnyitja a ténylegesen használt mappát a Fájlkezelőben (ha még nincs, létrehozza).</summary>
+    [RelayCommand]
+    private void OpenFolder(string? key)
+    {
+        var path = key switch
+        {
+            "history" => HistoryRootEffectivePath,
+            "runs" => RunsEffectivePath,
+            "reports" => ReportsEffectivePath,
+            "categories" => CategoriesEffectivePath,
+            "schedules" => SchedulesEffectivePath,
+            "saved" => SavedTestsEffectivePath,
+            "macros" => MacrosEffectivePath,
+            _ => null
+        };
+
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        try
+        {
+            System.IO.Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        }
+        catch
+        {
+            // a mappa nem hozható létre / nem nyitható meg — a felhasználó a mezőben látja az útvonalat
+        }
+    }
+
     [RelayCommand]
     private void BrowseScreenshotFolder()
     {
@@ -414,6 +516,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.TestHistoryFolderPath = NullIfEmpty(TestHistoryFolderPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
         s.MacrosFolderPath = NullIfEmpty(MacrosFolderPath);
+        s.RunsFolderPath = NullIfEmpty(RunsFolderPath);
+        s.ReportsFolderPath = NullIfEmpty(ReportsFolderPath);
+        s.CategoriesFolderPath = NullIfEmpty(CategoriesFolderPath);
+        s.SchedulesFolderPath = NullIfEmpty(SchedulesFolderPath);
         s.ShowRunOverlay = ShowRunOverlay;
 
         s.EmailNotificationsEnabled = EmailNotificationsEnabled;
@@ -472,6 +578,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         TestHistoryFolderPath = null;
         SavedTestsFolderPath = null;
         MacrosFolderPath = null;
+        RunsFolderPath = null;
+        ReportsFolderPath = null;
+        CategoriesFolderPath = null;
+        SchedulesFolderPath = null;
         ShowRunOverlay = true;
         IsDarkTheme = false;
 

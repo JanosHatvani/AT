@@ -73,12 +73,8 @@ public sealed class TestCategoryService : ITestCategoryService
 
     private string ResolveFilePath()
     {
-        var root = HistoryFolders.ResolveRoot(_settingsService);
-
-        // A régi (lapos) szerkezetből áthelyezi a fájlt az új "categories" almappába.
-        HistoryFolders.MigrateLegacyRunsAndCategories(root);
-
-        var folder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.CategoriesFolderName);
+        // A mappa külön megadható a Beállításokban; a régi (lapos) szerkezetet a HistoryFolders migrálja.
+        var folder = HistoryFolders.CategoriesFolder(_settingsService);
         return Path.Combine(folder, "test-categories.json");
     }
 

@@ -27,20 +27,13 @@ public sealed class TestRunHistoryService : ITestRunHistoryService
         _reportService = reportService;
     }
 
-    private string ResolveRoot()
-    {
-        var root = HistoryFolders.ResolveRoot(_settingsService);
-        HistoryFolders.MigrateLegacyRunsAndCategories(root);
-        return root;
-    }
-
-    private string RunsFolder() => Path.Combine(ResolveRoot(), HistoryFolders.RunsFolderName);
-    private string ReportsFolder() => Path.Combine(ResolveRoot(), HistoryFolders.ReportsFolderName);
+    // A futások és a riportok mappája külön is megadható a Beállításokban (lásd HistoryFolders).
+    private string RunsFolder() => HistoryFolders.RunsFolder(_settingsService, create: false);
+    private string ReportsFolder() => HistoryFolders.ReportsFolder(_settingsService, create: false);
 
     public async Task SaveRunAsync(TestRunRecord record)
     {
-        var root = ResolveRoot();
-        var runsFolder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.RunsFolderName);
+        var runsFolder = HistoryFolders.RunsFolder(_settingsService);
 
         var stem = $"{record.StartedAt:yyyyMMdd_HHmmss}_{record.Id}";
         var fullPath = Path.Combine(runsFolder, $"{FilePrefix}{stem}.json");
@@ -48,17 +41,17 @@ public sealed class TestRunHistoryService : ITestRunHistoryService
         var json = JsonSerializer.Serialize(record, JsonOptions);
         await File.WriteAllTextAsync(fullPath, json);
 
-        await TrySaveReportAsync(root, record, stem);
+        await TrySaveReportAsync(record, stem);
     }
 
     // A HTML riportot a futtatás mentésekor automatikusan elkészíti a "reports" mappába.
     // A riport hibája (pl. zárolt/elérhetetlen mappa) nem akadályozhatja meg a futtatási
     // rekord mentését, ezért itt minden kivételt lenyelünk.
-    private async Task TrySaveReportAsync(string root, TestRunRecord record, string stem)
+    private async Task TrySaveReportAsync(TestRunRecord record, string stem)
     {
         try
         {
-            var reportsFolder = HistoryFolders.EnsureSubfolder(root, HistoryFolders.ReportsFolderName);
+            var reportsFolder = HistoryFolders.ReportsFolder(_settingsService);
             var html = _reportService.GenerateHtml(record);
             var fileName = $"{SanitizeFileName(record.TestName)}_{stem}.html";
             await File.WriteAllTextAsync(Path.Combine(reportsFolder, fileName), html);

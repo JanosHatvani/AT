@@ -60,7 +60,10 @@
         <!-- ===================== ÁLTALÁNOS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.1" HorizontalAlignment="Right" /><TextBlock Text="Általános" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.1" HorizontalAlignment="Right" />
+                    <TextBlock Text="Általános" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
 
                 <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
@@ -86,7 +89,10 @@
         <!-- ===================== ANDROID / MOBIL ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.3" HorizontalAlignment="Right" /><TextBlock Text="Android / Mobil modul" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.3" HorizontalAlignment="Right" />
+                    <TextBlock Text="Android / Mobil modul" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
 
                 <TextBlock Text="Android SDK gyökérmappa" Style="{StaticResource FieldLabelStyle}" />
                 <Grid Margin="0,0,0,4">
@@ -129,7 +135,10 @@
         <!-- ===================== WINDOWS DESKTOP ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.2" HorizontalAlignment="Right" /><TextBlock Text="Windows desktop modul" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.2" HorizontalAlignment="Right" />
+                    <TextBlock Text="Windows desktop modul" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
 
                 <TextBlock Text="Alapértelmezett .exe útvonal" Style="{StaticResource FieldLabelStyle}" />
                 <Grid>
@@ -150,7 +159,10 @@
         <!-- ===================== KÉPERNYŐKÉP-MENTÉS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.5" HorizontalAlignment="Right" /><TextBlock Text="Képernyőkép-mentés" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.5" HorizontalAlignment="Right" />
+                    <TextBlock Text="Képernyőkép-mentés" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
 
                 <TextBlock Text="Mikor készüljön képernyőkép" Style="{StaticResource FieldLabelStyle}" />
                 <StackPanel Margin="0,0,0,12">
@@ -192,66 +204,135 @@
             </StackPanel>
         </Border>
 
-        <!-- ===================== ELŐZMÉNYEK / RIPORTOK ===================== -->
+        <!-- ===================== MAPPÁK ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.4" HorizontalAlignment="Right" /><TextBlock Text="Előzmények" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,4">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.4" HorizontalAlignment="Right" />
+                    <TextBlock Text="Mappák" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
+                <TextBlock Text="Itt adhatod meg, hová kerüljenek az egyes adatok. Az üresen hagyott mező az alapértelmezett helyet használja, amit a mező alatt látsz."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
 
-                <TextBlock Text="Mentési mappa" Style="{StaticResource FieldLabelStyle}" />
+                <TextBlock Text="Előzmények és adatok" FontWeight="SemiBold" Margin="0,18,0,0" />
+                <TextBlock Text="Előzmények gyökérmappája" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0" Text="{Binding TestHistoryFolderPath, UpdateSourceTrigger=PropertyChanged}"
-                             Margin="0,0,10,0" />
-                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
-                            Command="{Binding BrowseTestHistoryFolderCommand}" />
+                    <TextBox Grid.Column="0" Text="{Binding TestHistoryFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="history" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="history" />
                 </Grid>
-                <TextBlock Text="Ide kerülnek a futtatási előzmények (Web / Desktop / Mobil közösen), amiket az Előzmények oldalon böngészhetsz, és amikből riportot exportálhatsz. Ha üresen hagyod, az Asztalra kerülnek."
-                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
-            </StackPanel>
-        </Border>
-
-        <!-- ===================== MENTETT TESZTEK ===================== -->
-        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
-            <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.4" HorizontalAlignment="Right" /><TextBlock Text="Mentett tesztek" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
-
-                <TextBlock Text="Mentési mappa" Style="{StaticResource FieldLabelStyle}" />
+                <TextBlock Text="{Binding HistoryRootEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Az alábbi négy mappa alapértelmezett helye ez, almappákkal. Ha üres, az Asztal." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Futások" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0" Text="{Binding SavedTestsFolderPath, UpdateSourceTrigger=PropertyChanged}"
-                             Margin="0,0,10,0" />
-                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
-                            Command="{Binding BrowseSavedTestsFolderCommand}" />
+                    <TextBox Grid.Column="0" Text="{Binding RunsFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="runs" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="runs" />
                 </Grid>
-                <TextBlock Text="Ide kerülnek a lépéssorokból mentett tesztek (XML), és ezeket listázza a Mentett tesztek oldal. Ha üresen hagyod, az Asztalon lévő „Test” mappát használja (ha nincs, létrehozza)."
-                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
-
-                <TextBlock Text="Makrók mappája" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,4" />
+                <TextBlock Text="{Binding RunsEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="A futtatási rekordok. Ezeket böngészheted az Előzmények oldalon." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Riportok" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox Grid.Column="0" Text="{Binding MacrosFolderPath, UpdateSourceTrigger=PropertyChanged}"
-                             Margin="0,0,10,0" />
-                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
-                            Command="{Binding BrowseMacrosFolderCommand}" />
+                    <TextBox Grid.Column="0" Text="{Binding ReportsFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="reports" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="reports" />
                 </Grid>
-                <TextBlock Text="A Makrók oldal ide menti és innen olvassa a közös lépéssorozatokat. Ha üresen hagyod, a mentési mappa „Makrók” almappáját használja."
-                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ReportsEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="A futásonként automatikusan mentett HTML riportok." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Kategóriák" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding CategoriesFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="categories" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="categories" />
+                </Grid>
+                <TextBlock Text="{Binding CategoriesEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="A tesztek kategória-listája." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Ütemezések" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding SchedulesFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="schedules" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="schedules" />
+                </Grid>
+                <TextBlock Text="{Binding SchedulesEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Az Ütemezett feladatok oldalon létrehozott feladatok." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Tesztek" FontWeight="SemiBold" Margin="0,18,0,0" />
+                <TextBlock Text="Mentett tesztek" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding SavedTestsFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="saved" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="saved" />
+                </Grid>
+                <TextBlock Text="{Binding SavedTestsEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="A lépéssorokból mentett tesztek (XML), és a Tesztcsomagok („Csomagok” almappa). Ha üres, az Asztalon lévő „Test” mappa." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Makrók" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding MacrosFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseFolderCommand}" CommandParameter="macros" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenFolderCommand}" CommandParameter="macros" />
+                </Grid>
+                <TextBlock Text="{Binding MacrosEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="A Makrók oldal közös lépéssorozatai. Ha üres, a mentett tesztek „Makrók” almappája." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Ha átállítasz egy mappát, a program onnantól az újban dolgozik. A régi mappa fájljait nem helyezi át, azokat kézzel másold át."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,16,0,0" />
             </StackPanel>
         </Border>
 
         <!-- ===================== RIPORT-EMAIL (ütemezett futtatás után) ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.7" HorizontalAlignment="Right" /><TextBlock Text="Riport-email" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.7" HorizontalAlignment="Right" />
+                    <TextBlock Text="Riport-email" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
 
                 <CheckBox Content="Riport-email küldése ütemezett (automatikus) futtatások után"
                           IsChecked="{Binding EmailNotificationsEnabled}" Margin="0,0,0,4" />
@@ -335,7 +416,10 @@
         <!-- ===================== TESZT-KATEGÓRIÁK ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.9" HorizontalAlignment="Right" /><TextBlock Text="Teszt-kategóriák" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.9" HorizontalAlignment="Right" />
+                    <TextBlock Text="Teszt-kategóriák" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
                 <TextBlock Text="A kategóriák a Web/Desktop/Mobil oldalakon a teszt neve mellett választhatók, és az Ütemezett feladatok / Előzmények nézeteken lehet ezek szerint szűrni."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,0,0,14" />
 
@@ -394,7 +478,10 @@
         <!-- ===================== MEGJELENÉS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.10" HorizontalAlignment="Right" /><TextBlock Text="Megjelenés" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
+                <DockPanel Margin="0,0,0,12">
+                    <help:HelpButton DockPanel.Dock="Right" Topic="18.10" HorizontalAlignment="Right" />
+                    <TextBlock Text="Megjelenés" Style="{StaticResource SectionTitleStyle}" />
+                </DockPanel>
                 <CheckBox Content="Sötét téma" IsChecked="{Binding IsDarkTheme}" />
                 <TextBlock Text="A váltás azonnal érvénybe lép, nem kell hozzá a Mentés gomb."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />

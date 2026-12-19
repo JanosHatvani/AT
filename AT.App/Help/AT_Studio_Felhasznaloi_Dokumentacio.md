@@ -330,7 +330,7 @@ A makró egy mentett teszt lépései, amelyekre név alapján hivatkozol más te
 2. A **Makrók** oldalon, az **Új makró mentett tesztből** résznél válaszd ki a forrás tesztet, add meg a makró nevét, és kattints a **Makró mentése** gombra.
 3. A makró a saját modulja (Web / Desktop / Mobil) makrói közé kerül.
 
-A makrók mappáját a **Beállítások → Mentett tesztek → Makrók mappája** adja; ha üres, a mentési mappa `Makrók` almappája.
+A makrók mappáját a **Beállítások → Mappák → Makrók** adja; ha üres, a mentési mappa `Makrók` almappája.
 
 ### 12.2. Makró használata
 
@@ -350,7 +350,7 @@ A lista **Modul** szűrővel szűkíthető. Soronként: **Név másolása**, **T
 
 A **Mentett tesztek** oldal a mentési mappában lévő teszteket listázza. A **Keresés** mező a név, kategória és leírás szerint szűr. Soronként látszik a modul, a lépések száma és a leírás, és a tesztet megnyithatod a megfelelő modulban. A **Frissítés** újratölti a listát, a **Mappa megnyitása** az Intézőt nyitja.
 
-A mentési mappa a **Beállítások → Mentett tesztek → Mentési mappa**; ha üres, az Asztalon lévő `Test` mappa.
+A mentési mappa a **Beállítások → Mappák → Mentett tesztek**; ha üres, az Asztalon lévő `Test` mappa.
 
 ## 14. Tesztcsomagok
 
@@ -460,11 +460,21 @@ A beállítások a **Mentés** gombbal mentődnek (kivéve a témaváltás, ami 
 - **Android SDK gyökérmappa:** ha üres, az `ANDROID_SDK_ROOT` / `ANDROID_HOME` környezeti változót használja.
 - **Telefon feloldó PIN / jelszó (opcionális):** lásd a Mobil modul fejezetet.
 
-### 18.4. Mentett tesztek és mappák
+### 18.4. Mappák
 
-- **Mentési mappa:** a mentett tesztek (XML) helye. Üresen az Asztalon lévő `Test` mappa.
-- **Makrók mappája:** a makrók helye. Üresen a mentési mappa `Makrók` almappája.
-- **Előzmények mappa:** a futási előzmények helye (Web, Desktop, Mobil közösen). Üresen az Asztal.
+A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az egyes adatok. Minden sorban van **Tallózás** és **Megnyitás** gomb, a mező alatt pedig a **Használt mappa** látszik, vagyis az a hely, ahol a program ténylegesen dolgozik. Az üresen hagyott mező az alapértelmezett helyet használja.
+
+| Mappa | Mit tárol | Alapértelmezett hely |
+|---|---|---|
+| Előzmények gyökérmappája | az alábbi négy mappa alapja | Asztal |
+| Futások | a futtatási rekordok (Web, Desktop, Mobil közösen) | `<gyökér>\runs` |
+| Riportok | a futásonként automatikusan mentett HTML riportok | `<gyökér>\reports` |
+| Kategóriák | a teszt-kategóriák | `<gyökér>\categories` |
+| Ütemezések | az ütemezett feladatok | `<gyökér>\schedules` |
+| Mentett tesztek | a mentett tesztek (XML) és a tesztcsomagok | Asztal\Test |
+| Makrók | a közös lépéssorozatok | `<mentett tesztek mappa>\Makrók` |
+
+> Ha átállítasz egy mappát, a program onnantól az újban dolgozik. A régi mappa fájljait nem helyezi át, azokat másold át kézzel az új helyre.
 
 ### 18.5. Képernyőkép-mentés
 
@@ -515,8 +525,10 @@ Jelölőnégyzet a kis futásablak be- és kikapcsolásához (lásd a Futás kö
 | Mentett tesztek | Mentési mappa (alapból Asztal\Test) | XML |
 | Makrók | Makrók mappa | XML (teszt-fájl) |
 | Tesztcsomagok | a mentési mappa csomag-almappája | XML |
-| Előzmények | Előzmények mappa | JSON, mappánként |
-| Ütemezések | Előzmények mappa `schedules` almappa | `scheduled-tasks.json` |
+| Futási előzmények | Futások mappa (alapból `<előzmény-gyökér>\runs`) | JSON, futásonként |
+| Riportok | Riportok mappa (alapból `<előzmény-gyökér>\reports`) | HTML |
+| Kategóriák | Kategóriák mappa (alapból `<előzmény-gyökér>\categories`) | `test-categories.json` |
+| Ütemezések | Ütemezések mappa (alapból `<előzmény-gyökér>\schedules`) | `scheduled-tasks.json` |
 | Képernyőképek | Képernyőkép mappa | PNG, futásonként almappa |
 | Alapképek | Képernyőkép mappa `Baselines` almappa | PNG |
 | Piszkozatok | `%LocalAppData%\AT Studio\Drafts` | XML |

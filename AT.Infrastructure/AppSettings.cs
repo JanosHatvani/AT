@@ -51,6 +51,21 @@ public sealed class AppSettings
     /// </summary>
     public string? TestHistoryFolderPath { get; set; }
 
+    // Az alábbi mappák egyenként felülírják az előzmény-gyökér (TestHistoryFolderPath) alapértelmezett
+    // almappáját. Ha üresek, a gyökér "runs" / "reports" / "categories" / "schedules" almappáját használjuk.
+
+    /// <summary>A futtatási rekordok (testrun_*.json) mappája.</summary>
+    public string? RunsFolderPath { get; set; }
+
+    /// <summary>Az automatikusan mentett HTML riportok mappája.</summary>
+    public string? ReportsFolderPath { get; set; }
+
+    /// <summary>A kategória-lista (test-categories.json) mappája.</summary>
+    public string? CategoriesFolderPath { get; set; }
+
+    /// <summary>Az ütemezett feladatok (scheduled-tasks.json) mappája.</summary>
+    public string? SchedulesFolderPath { get; set; }
+
     /// <summary>Igaz, ha a felhasználó a sötét témát választotta a Beállításokban.</summary>
     public bool IsDarkTheme { get; set; }
 
