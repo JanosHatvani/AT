@@ -6,6 +6,7 @@ using AT.Core.Contracts;
 using AT.Core.Models;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
 using FlaUI.Core.Tools;
 using System.IO;
@@ -887,8 +888,10 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
 
     private string? ExecuteStepCore(TestStep step, DesktopStepAction action)
     {
-        var window = _mainWindow!;
         var timeout = TimeSpan.FromSeconds(Math.Max(1, step.TimeoutSeconds));
+        // A főablak elavulhat (pl. indító/splash ablak után a valódi ablak másik), ezért minden
+        // lépés előtt megbizonyosodunk róla, hogy abban az ablakban keresünk, ahol az elem tényleg van.
+        var window = ResolveWindow(step, timeout);
 
         // A TestStep.ElementIndex 1-alapú, emberi számozású (1 = első elem) — itt váltjuk
         // 0-alapú tömb-indexre, amit a TryFind/FindAllDescendants(...)[index] vár.
@@ -1182,6 +1185,97 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             throw new InvalidOperationException("Az UI Automation motor nincs elindítva — hívd meg előbb a StartAsync-et.");
     }
 
+    // ===== Ablak-felismerés: az elavult főablak (indító / splash / betöltő ablak) kezelése =====
+
+    /// <summary>Visszaadja azt az ablakot, amelyben a lépés lokátora ténylegesen megtalálható.
+    /// Sok alkalmazás előbb egy indító- vagy betöltő-ablakot (splash, launcher) mutat, majd azt
+    /// bezárva egy MÁSIK top-level ablakot nyit — a FlaUI főablak-hivatkozása ekkor elavul, és
+    /// minden kereséskor COM-hibát (pl. 0x80040201) ad. Ilyenkor végignézzük a többi top-level
+    /// ablakot (a saját programunkét kihagyva), és átállunk arra, amelyik tartalmazza az elemet.</summary>
+    private Window ResolveWindow(TestStep step, TimeSpan timeout)
+    {
+        var current = _mainWindow!;
+        var locator = step.Locator;
+
+        if (string.IsNullOrWhiteSpace(locator))
+            return IsWindowAlive(current) ? current : (EnumerateOtherWindows().FirstOrDefault() ?? current);
+
+        bool Contains(Window w) =>
+            SafeContains(w, locator, step.LocatorType)
+            || (!string.IsNullOrWhiteSpace(step.FallbackLocator) && SafeContains(w, step.FallbackLocator!, step.FallbackLocatorType));
+
+        if (IsWindowAlive(current) && Contains(current))
+            return current;
+
+        var sw = Stopwatch.StartNew();
+        do
+        {
+            foreach (var w in EnumerateOtherWindows())
+            {
+                if (Contains(w))
+                {
+                    _mainWindow = w;
+                    return w;
+                }
+            }
+
+            if (IsWindowAlive(current) && Contains(current))
+                return current;
+
+            Thread.Sleep(300);
+        }
+        while (sw.Elapsed < timeout);
+
+        return current;
+    }
+
+    private static bool IsWindowAlive(Window window)
+    {
+        try
+        {
+            var handle = window.Properties.NativeWindowHandle.ValueOrDefault;
+            return handle != IntPtr.Zero && NativeMethods.IsWindow(handle);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool SafeContains(Window window, string locator, LocatorType type)
+    {
+        try { return TryFind(window, locator, type, 0) is not null; }
+        catch { return false; }
+    }
+
+    /// <summary>A képernyő top-level ablakai a saját (AT Studio) folyamatunk nélkül;
+    /// az előtérben lévő ablak az első, mert a frissen indult alkalmazás általában az.</summary>
+    private List<Window> EnumerateOtherWindows()
+    {
+        var result = new List<Window>();
+        try
+        {
+            var ownPid = Environment.ProcessId;
+            var foreground = NativeMethods.GetForegroundWindow();
+            foreach (var child in _automation!.GetDesktop().FindAllChildren())
+            {
+                try
+                {
+                    if (child.Properties.ControlType.ValueOrDefault != ControlType.Window) continue;
+                    if (child.Properties.ProcessId.ValueOrDefault == ownPid) continue;
+                    var window = child.AsWindow();
+                    if (child.Properties.NativeWindowHandle.ValueOrDefault == foreground)
+                        result.Insert(0, window);
+                    else
+                        result.Add(window);
+                }
+                catch { /* az ablak közben megszűnt — kihagyjuk */ }
+            }
+        }
+        catch { /* a desktop elem nem olvasható — üres lista */ }
+        return result;
+    }
+
     private void EnsureAppRunning()
     {
         EnsureAutomationReady();
@@ -1269,6 +1363,12 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
     {
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         public static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
 
         // ===== Felvevő mód: alacsony szintű egér-/billentyűzet-hook =====
 

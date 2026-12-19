@@ -215,6 +215,23 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(HasCandidates));
     }
 
+    /// <summary>A kiválasztott lokátor értékét a vágólapra másolja (a lépésbe beillesztés nélkül).</summary>
+    [RelayCommand]
+    private void CopyCandidate(LocatorCandidate? candidate)
+    {
+        if (candidate is null || string.IsNullOrEmpty(candidate.Value))
+            return;
+
+        try
+        {
+            System.Windows.Clipboard.SetText(candidate.Value);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // a vágólapot épp egy másik program használja — a felhasználó újra megnyomhatja a gombot
+        }
+    }
+
     [RelayCommand]
     private void UseCandidate(LocatorCandidate? candidate)
     {

@@ -116,10 +116,15 @@
                                                        TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
 
-                                        <Button Grid.Column="1" Content="Használat" Style="{StaticResource GhostButtonStyle}"
-                                                VerticalAlignment="Center" Padding="12,4"
-                                                Command="{Binding DataContext.UseInspectorCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Másolás" Style="{StaticResource GhostButtonStyle}" Padding="12,4" Margin="0,0,6,0"
+                                                    ToolTip="A lokátor vágólapra másolása"
+                                                    Command="{Binding DataContext.CopyInspectorCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="Használat" Style="{StaticResource GhostButtonStyle}" Padding="12,4"
+                                                    Command="{Binding DataContext.UseInspectorCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
@@ -129,7 +134,7 @@
             </ScrollViewer>
         </Border>
 
-     
+
         <Border Grid.Row="1" Background="{StaticResource Brush.Surface}"
                 BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0"
                 CornerRadius="0,0,8,8" Padding="20,12">

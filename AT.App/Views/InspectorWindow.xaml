@@ -79,10 +79,15 @@
                                                        TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
 
-                                        <Button Grid.Column="1" Content="Használat" Style="{StaticResource GhostButtonStyle}"
-                                                VerticalAlignment="Center" Padding="12,5"
-                                                Command="{Binding DataContext.UseCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                CommandParameter="{Binding}" />
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="Másolás" Style="{StaticResource GhostButtonStyle}" Padding="12,5" Margin="0,0,6,0"
+                                                    ToolTip="A lokátor vágólapra másolása"
+                                                    Command="{Binding DataContext.CopyCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="Használat" Style="{StaticResource GhostButtonStyle}" Padding="12,5"
+                                                    Command="{Binding DataContext.UseCandidateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
