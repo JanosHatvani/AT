@@ -61,6 +61,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
+    public bool IsHelpActive => CurrentViewModel is HelpViewModel;
 
     public MainViewModel(
         INavigationService navigationService,
@@ -121,6 +122,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));
+        OnPropertyChanged(nameof(IsHelpActive));
 
         // Az "Ütemezett feladatok" nézet Singleton ViewModel-je csak a program indulásakor
         // épül fel egyszer — ha közben a Web/Desktop/Mobil nézeten új ütemezés jön létre,

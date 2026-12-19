@@ -217,6 +217,11 @@ public sealed partial class WebTestViewModel : ObservableObject
     {
         _driver = driver;
         _notificationService = notificationService;
+        DraftService.Instance.Register(
+            AutomationTarget.Web, "Web teszt",
+            () => new DraftSnapshot(TestName ?? "", TestDescription ?? "", SelectedCategoryId,
+                Steps.Select(r => r.Step).ToList(), Variables.ToModels().ToList(), _currentFilePath),
+            RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
         Steps.CollectionChanged += (_, _) => RefreshStepSelectionInfo();
         _fileService = fileService;
@@ -513,6 +518,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         Variables.Clear();
         _currentFilePath = null;
         LoadAvailableCategories();
+        DraftService.Instance.MarkClean(AutomationTarget.Web);
         _notificationService.Show("Új, üres lépéssor létrehozva.", NotificationType.Info);
     }
 
@@ -552,6 +558,27 @@ public sealed partial class WebTestViewModel : ObservableObject
         await _scheduledTaskService.UpdateAsync(task);
 
         _notificationService.Show("Ütemezés létrehozva.", NotificationType.Success);
+    }
+
+    // ===================== AUTOMATIKUS MENTÉS: HELYREÁLLÍTÁS =====================
+
+    private void RestoreDraft(AT.Infrastructure.TestSuiteFile file, string? originalFilePath)
+    {
+        CancelEdit();
+        Steps.Clear();
+        foreach (var dto in file.Steps)
+            Steps.Add(new TestStepRow { Step = AT.Infrastructure.TestSuiteMapper.ToTestStep(dto, AutomationTarget.Web) });
+
+        TestName = file.Name ?? "";
+        TestDescription = file.Description ?? "";
+        Variables.Load(file.Variables.Select(AT.Infrastructure.TestSuiteMapper.ToVariable));
+        _currentFilePath = originalFilePath;
+
+        LoadAvailableCategories();
+        if (!string.IsNullOrWhiteSpace(file.CategoryId) && AvailableCategories.Any(c => c.Id == file.CategoryId))
+            SelectedCategoryId = file.CategoryId;
+
+        _notificationService.Show($"{file.Steps.Count} lépés helyreállítva a piszkozatból.", NotificationType.Success);
     }
 
     // ===================== LÉPÉSLISTA: KERESÉS, SZŰRÉS, TÖBBES KIJELÖLÉS =====================
@@ -1223,6 +1250,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Web, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription, Variables.ToModels());
             _currentFilePath = dialog.FileName;
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
+            DraftService.Instance.MarkClean(AutomationTarget.Web);
         }
         catch (Exception ex)
         {
@@ -1268,6 +1296,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 SelectedCategoryId = file.CategoryId;
 
             CancelEdit();
+            DraftService.Instance.MarkClean(AutomationTarget.Web);
             _notificationService.Show($"{file.Steps.Count} lépés betöltve.", NotificationType.Success);
         }
         catch (Exception ex)

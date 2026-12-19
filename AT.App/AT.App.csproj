@@ -2,6 +2,7 @@
 
 	<PropertyGroup>
 		<TargetFramework>net9.0-windows</TargetFramework>
+		<ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UseWPF>true</UseWPF>
@@ -23,6 +24,10 @@
 	<ItemGroup>
 		<Resource Include="Assets\app.ico" />
 		<Resource Include="Assets\logo.png" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Help\AT_Studio_Felhasznaloi_Dokumentacio.md" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -70,5 +75,20 @@
 		</ItemGroup>
 		<Copy SourceFiles="@(AppiumRuntimeFiles)" DestinationFiles="@(AppiumRuntimeFiles -> '$(PublishDir)AppiumRuntime\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
 	</Target>
+
+	
+	<ItemGroup>
+		<ProjectReference Include="..\AT.Cli\AT.Cli.csproj" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+	<Target Name="CopyCli" AfterTargets="Build">
+		<PropertyGroup>
+			<CliOut>$(MSBuildThisFileDirectory)..\AT.Cli\bin\$(Configuration)\net9.0\</CliOut>
+		</PropertyGroup>
+		<ItemGroup>
+			<CliFiles Include="$(CliOut)ATStudio.Cli.*" />
+		</ItemGroup>
+		<Copy SourceFiles="@(CliFiles)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+	</Target>
+	
 
 </Project>

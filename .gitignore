@@ -8,3 +8,5 @@ obj/
 ## Rider / VS Code
 .idea/
 .vscode/
+
+*.zip

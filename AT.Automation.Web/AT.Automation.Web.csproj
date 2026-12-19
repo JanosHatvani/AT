@@ -8,6 +8,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="AT.Cli.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AT.Core\AT.Core.csproj" />
   </ItemGroup>
 

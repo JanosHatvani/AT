@@ -1,0 +1,84 @@
+<UserControl x:Class="AT.App.Views.HelpView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <local:TextToVisibilityConverter xmlns:local="clr-namespace:AT.App.Views" x:Key="TextToVisibilityConverter" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="Súgó és dokumentáció" FontSize="24" FontWeight="Bold"
+                           Foreground="{StaticResource Brush.TextPrimary}" />
+                <TextBlock Text="Válassz fejezetet balra, vagy keress a súgóban."
+                           Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="Bevezető megnyitása" Style="{StaticResource GhostButtonStyle}"
+                    Command="{Binding ShowOnboardingCommand}" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Tartalomjegyzék + keresés -->
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                             Height="34" Padding="10,0" VerticalContentAlignment="Center"
+                             ToolTip="Keresés a fejezetek címében és szövegében" />
+                    <Button Grid.Column="1" Width="34" Height="34" Margin="6,0,0,0" Padding="0"
+                            Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding ClearSearchCommand}" ToolTip="Keresés törlése">
+                        <Button.Visibility>
+                            <Binding Path="SearchText" Converter="{StaticResource TextToVisibilityConverter}" />
+                        </Button.Visibility>
+                        <TextBlock Text="&#xE711;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{StaticResource Brush.TextPrimary}" />
+                    </Button>
+                </Grid>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Style="{StaticResource SubtleTextStyle}"
+                           Margin="2,0,0,6" />
+                <Border CornerRadius="8" BorderThickness="1"
+                        BorderBrush="{StaticResource Brush.Border}" Background="{StaticResource Brush.Surface}">
+                    <ListBox ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection, Mode=TwoWay}"
+                             BorderThickness="0" Background="Transparent"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" Padding="4,5"
+                                           Foreground="{StaticResource Brush.TextPrimary}" />
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </DockPanel>
+
+            <!-- Dokumentum -->
+            <Border Grid.Column="2" CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{StaticResource Brush.Border}" Background="{StaticResource Brush.Surface}">
+                <FlowDocumentScrollViewer x:Name="DocViewer" Document="{Binding Document}"
+                                          VerticalScrollBarVisibility="Auto"
+                                          IsToolBarVisible="False" Zoom="100" />
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

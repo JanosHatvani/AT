@@ -38,6 +38,9 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
     /// <summary>Melyik böngészőt indítsa a StartAsync — a Web-oldal UI-ja állítja be futtatás előtt.</summary>
     public BrowserType Browser { get; set; } = BrowserType.Chrome;
 
+    /// <summary>Ablak nélküli (headless) böngésző — a parancssori futtató (--headless) állítja be.</summary>
+    public bool Headless { get; set; }
+
     /// <summary>
     /// Igaz, ha a jelenlegi session egy "remote debugging" porton keresztül csatlakozott
     /// böngészőhöz tartozik (nem egy StartAsync által indított, önálló, kizárólag
@@ -70,9 +73,9 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         {
             _driver = Browser switch
             {
-                BrowserType.Chrome => CreateChrome(),
-                BrowserType.Firefox => CreateFirefox(),
-                BrowserType.Edge => CreateEdge(),
+                BrowserType.Chrome => CreateChrome(Headless),
+                BrowserType.Firefox => CreateFirefox(Headless),
+                BrowserType.Edge => CreateEdge(Headless),
                 _ => throw new ArgumentOutOfRangeException(nameof(Browser), Browser, null)
             };
             IsAttachedToExistingBrowser = false;
@@ -295,33 +298,53 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         }
     }
 
-    private static IWebDriver CreateChrome()
+    private static IWebDriver CreateChrome(bool headless)
     {
         var options = new ChromeOptions();
-        options.AddArgument("--start-maximized");
+        if (headless)
+        {
+            options.AddArgument("--headless=new");
+            options.AddArgument("--window-size=1920,1080");
+        }
+        else
+            options.AddArgument("--start-maximized");
         var service = ChromeDriverService.CreateDefaultService();
         service.HideCommandPromptWindow = true;
         return new ChromeDriver(service, options);
     }
 
-    private static IWebDriver CreateFirefox()
+    private static IWebDriver CreateFirefox(bool headless)
     {
         var options = new FirefoxOptions();
-        options.AddArgument("--start-maximized");
+        if (headless)
+        {
+            options.AddArgument("-headless");
+            options.AddArgument("--width=1920");
+            options.AddArgument("--height=1080");
+        }
+        else
+            options.AddArgument("--start-maximized");
         var service = FirefoxDriverService.CreateDefaultService();
         service.HideCommandPromptWindow = true;
         var driver = new FirefoxDriver(service, options);
-        driver.Manage().Window.Maximize();
+        if (!headless)
+            driver.Manage().Window.Maximize();
         return driver;
     }
 
-    private static IWebDriver CreateEdge()
+    private static IWebDriver CreateEdge(bool headless)
     {
         var options = new EdgeOptions();
+        if (headless)
+        {
+            options.AddArgument("--headless=new");
+            options.AddArgument("--window-size=1920,1080");
+        }
         var service = EdgeDriverService.CreateDefaultService();
         service.HideCommandPromptWindow = true;
         var driver = new EdgeDriver(service, options);
-        driver.Manage().Window.Maximize();
+        if (!headless)
+            driver.Manage().Window.Maximize();
         return driver;
     }
 

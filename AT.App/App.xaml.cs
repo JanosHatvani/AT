@@ -84,6 +84,7 @@ public partial class App : Application
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ScheduledTasksViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<HelpViewModel>();
 
         // ---- Ablakok ----
         // Transient: minden GetRequiredService<MainWindow>() hívás új példányt ad —
@@ -129,7 +130,8 @@ public partial class App : Application
         // Csak akkor fut le bármi, amíg az AT.App meg van nyitva (nincs Windows Task
         // Scheduler-integráció, nincs külön szolgáltatás-folyamat).
         var schedulerService = _host.Services.GetRequiredService<ISchedulerService>();
-        schedulerService.Start();
+        if (!CliRunner.IsCliMode)
+            schedulerService.Start();
 
         // Az ellenőrző lépések képernyőkép-összehasonlítója (AssertScreenshot) — még az
         // első teszt futtatása előtt be kell regisztrálni.
@@ -149,12 +151,30 @@ public partial class App : Application
             return System.IO.Path.Combine(root, "Baselines");
         };
 
+        // Parancssori mód (ATStudio.Cli.exe --run / --pack): ablak nélkül lefuttatja a tesztet,
+        // kilépési kóddal tér vissza. Nincs főablak, ütemező, piszkozat-mentés, bevezető.
+        if (CliRunner.IsCliMode)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var exitCode = await CliRunner.RunAsync(Environment.GetCommandLineArgs().Skip(1).ToArray(), _host.Services);
+            Shutdown(exitCode);
+            return;
+        }
+
         var mainWindow = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = mainWindow;
         mainWindow.Show();
 
         // Futás közben: kis futásablak a jobb alsó sarokban, a főablak a tálcára kerül.
         new RunOverlayController(settingsService).Start();
+
+        // Automatikus mentés: összeomlás után felajánlja a mentetlen tesztek visszatöltését,
+        // utána 10 másodpercenként piszkozatot ment.
+        DraftService.Instance.Configure(_host.Services.GetRequiredService<AT.Infrastructure.ITestSuiteFileService>());
+        await DraftService.Instance.RestoreAndStartAsync();
+
+        // Első indításkor rövid bevezető (egyszer jelenik meg).
+        AT.App.Views.OnboardingWindow.ShowIfFirstRun(mainWindow);
 
         base.OnStartup(e);
     }
@@ -167,6 +187,9 @@ public partial class App : Application
     /// </summary>
     protected override void OnExit(ExitEventArgs e)
     {
+        // Kilépés előtti utolsó piszkozat-mentés (a mentetlen munka a következő indításkor visszatölthető).
+        try { DraftService.Instance.Flush(); } catch { /* nem kritikus */ }
+
         try
         {
             // A scheduler leállítása, mielőtt a host (és vele a driverek) leállnának —

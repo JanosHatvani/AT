@@ -20,6 +20,11 @@
                                Description="{Binding TaskbarDescription}" />
     </Window.TaskbarItemInfo>
 
+    <!-- F1: Súgó -->
+    <Window.InputBindings>
+        <KeyBinding Key="F1" Command="{Binding NavigateCommand}" CommandParameter="{x:Type vm:HelpViewModel}" />
+    </Window.InputBindings>
+
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"
                              ResizeBorderThickness="6"
@@ -161,7 +166,7 @@
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:DesktopTestViewModel}"
                             IsEnabled="{Binding IsDesktopActive, Converter={StaticResource InverseBooleanConverter}}" />
-                    <Button Content="Mobil (Android / iOS)" Tag="&#xE8EA;" ToolTip="Mobil (Android / iOS)"
+                    <Button Content="Mobil (Android)" Tag="&#xE8EA;" ToolTip="Mobil (Android)"
                             Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:MobileTestViewModel}"
@@ -196,6 +201,11 @@
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="12,0,12,16">
                     <Border Height="1" Background="{StaticResource Brush.SidebarHover}" Margin="8,0,8,8" />
+                    <Button Content="Súgó (F1)" Tag="&#xE897;" ToolTip="Súgó és dokumentáció (F1)"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:HelpViewModel}"
+                            IsEnabled="{Binding IsHelpActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Button Content="Beállítások" Tag="&#xE713;" ToolTip="Beállítások"
                             Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"

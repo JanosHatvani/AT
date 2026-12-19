@@ -1,7 +1,8 @@
 ﻿<UserControl x:Class="AT.App.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:conv="clr-namespace:AT.App.Converters">
+             xmlns:conv="clr-namespace:AT.App.Converters"
+             xmlns:help="clr-namespace:AT.App.Views">
 
     <UserControl.Resources>
         <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtleTextStyle}">
@@ -59,7 +60,7 @@
         <!-- ===================== ÁLTALÁNOS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Általános" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.1" HorizontalAlignment="Right" /><TextBlock Text="Általános" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <Grid Margin="0,0,0,4">
                     <Grid.ColumnDefinitions>
@@ -85,7 +86,7 @@
         <!-- ===================== ANDROID / MOBIL ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Android / Mobil modul" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.3" HorizontalAlignment="Right" /><TextBlock Text="Android / Mobil modul" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <TextBlock Text="Android SDK gyökérmappa" Style="{StaticResource FieldLabelStyle}" />
                 <Grid Margin="0,0,0,4">
@@ -128,7 +129,7 @@
         <!-- ===================== WINDOWS DESKTOP ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Windows desktop modul" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.2" HorizontalAlignment="Right" /><TextBlock Text="Windows desktop modul" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <TextBlock Text="Alapértelmezett .exe útvonal" Style="{StaticResource FieldLabelStyle}" />
                 <Grid>
@@ -149,7 +150,7 @@
         <!-- ===================== KÉPERNYŐKÉP-MENTÉS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Képernyőkép-mentés" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.5" HorizontalAlignment="Right" /><TextBlock Text="Képernyőkép-mentés" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <TextBlock Text="Mikor készüljön képernyőkép" Style="{StaticResource FieldLabelStyle}" />
                 <StackPanel Margin="0,0,0,12">
@@ -194,7 +195,7 @@
         <!-- ===================== ELŐZMÉNYEK / RIPORTOK ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Előzmények" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.4" HorizontalAlignment="Right" /><TextBlock Text="Előzmények" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <TextBlock Text="Mentési mappa" Style="{StaticResource FieldLabelStyle}" />
                 <Grid>
@@ -215,7 +216,7 @@
         <!-- ===================== MENTETT TESZTEK ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Mentett tesztek" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.4" HorizontalAlignment="Right" /><TextBlock Text="Mentett tesztek" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <TextBlock Text="Mentési mappa" Style="{StaticResource FieldLabelStyle}" />
                 <Grid>
@@ -250,7 +251,7 @@
         <!-- ===================== RIPORT-EMAIL (ütemezett futtatás után) ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Riport-email" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.7" HorizontalAlignment="Right" /><TextBlock Text="Riport-email" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
 
                 <CheckBox Content="Riport-email küldése ütemezett (automatikus) futtatások után"
                           IsChecked="{Binding EmailNotificationsEnabled}" Margin="0,0,0,4" />
@@ -334,7 +335,7 @@
         <!-- ===================== TESZT-KATEGÓRIÁK ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Teszt-kategóriák" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.9" HorizontalAlignment="Right" /><TextBlock Text="Teszt-kategóriák" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
                 <TextBlock Text="A kategóriák a Web/Desktop/Mobil oldalakon a teszt neve mellett választhatók, és az Ütemezett feladatok / Előzmények nézeteken lehet ezek szerint szűrni."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,0,0,14" />
 
@@ -393,7 +394,7 @@
         <!-- ===================== MEGJELENÉS ===================== -->
         <Border Style="{StaticResource CardStyle}" Margin="0,0,0,20">
             <StackPanel>
-                <TextBlock Text="Megjelenés" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                <DockPanel Margin="0,0,0,12"><help:HelpButton DockPanel.Dock="Right" Topic="18.10" HorizontalAlignment="Right" /><TextBlock Text="Megjelenés" Style="{StaticResource SectionTitleStyle}" /></DockPanel>
                 <CheckBox Content="Sötét téma" IsChecked="{Binding IsDarkTheme}" />
                 <TextBlock Text="A váltás azonnal érvénybe lép, nem kell hozzá a Mentés gomb."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />

@@ -803,7 +803,21 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             var wasAlreadyRunning = !string.IsNullOrEmpty(processName)
                 && Process.GetProcessesByName(processName).Length > 0;
 
-            _app = Application.AttachOrLaunch(new ProcessStartInfo(target));
+            // Hálózati meghajtóról (pl. T:\) indított programnál a Windows "Fájl megnyitása – biztonsági
+            // figyelmeztetés" ablakot dobja fel, ami megállítja az indulást, és felügyelet nélküli futásnál
+            // senki sem tud rákattintani. A SEE_MASK_NOZONECHECKS környezeti változó ezt az ellenőrzést kihagyja;
+            // csak az indítás idejére állítjuk be, utána visszaállítjuk az eredeti értéket.
+            const string ZoneCheckVariable = "SEE_MASK_NOZONECHECKS";
+            var previousZoneCheck = Environment.GetEnvironmentVariable(ZoneCheckVariable);
+            Environment.SetEnvironmentVariable(ZoneCheckVariable, "1");
+            try
+            {
+                _app = Application.AttachOrLaunch(new ProcessStartInfo(target));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(ZoneCheckVariable, previousZoneCheck);
+            }
             _weLaunchedApp = !wasAlreadyRunning;
 
             _mainWindow = _app.GetMainWindow(_automation!, TimeSpan.FromSeconds(15))

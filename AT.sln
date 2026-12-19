@@ -1,6 +1,6 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
-# Visual Studio Version 17
-VisualStudioVersion = 17.0.31903.59
+# Visual Studio Version 18
+VisualStudioVersion = 18.12.12412.261
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AT.Core", "AT.Core\AT.Core.csproj", "{8950F26D-F4F4-4FE6-B444-E96EE651A2E3}"
 EndProject
@@ -13,6 +13,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AT.Automation.Mobile", "AT.Automation.Mobile\AT.Automation.Mobile.csproj", "{44BEDDA6-8AA0-4D36-AB93-C06D6AF81DB1}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AT.App", "AT.App\AT.App.csproj", "{908BDF8D-4EDB-4A2B-90A7-9D1CFBB258F8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AT.Cli", "AT.Cli\AT.Cli.csproj", "{294B1543-4117-8EBE-A761-0AAA2C29B163}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -44,8 +46,15 @@ Global
 		{908BDF8D-4EDB-4A2B-90A7-9D1CFBB258F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{908BDF8D-4EDB-4A2B-90A7-9D1CFBB258F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{908BDF8D-4EDB-4A2B-90A7-9D1CFBB258F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{294B1543-4117-8EBE-A761-0AAA2C29B163}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{294B1543-4117-8EBE-A761-0AAA2C29B163}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{294B1543-4117-8EBE-A761-0AAA2C29B163}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{294B1543-4117-8EBE-A761-0AAA2C29B163}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {1C284641-1002-433E-95FB-6F75CEA62247}
 	EndGlobalSection
 EndGlobal

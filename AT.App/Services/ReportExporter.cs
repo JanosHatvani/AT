@@ -31,17 +31,31 @@ public static class ReportExporter
         if (dialog.ShowDialog() != true)
             return null;
 
-        var path = dialog.FileName;
+        var result = await WriteAsync(record, reportService, dialog.FileName);
+        if (result.Success && result.FilePath is not null)
+            Open(result.FilePath);
+        return result;
+    }
+
+    /// <summary>
+    /// Riport írása a megadott útvonalra, párbeszédablak és megnyitás nélkül (a parancssori futtató is ezt használja).
+    /// A fájltípust a kiterjesztés dönti el: .pdf → PDF, minden más → HTML.
+    /// </summary>
+    public static async Task<ReportExportResult> WriteAsync(TestRunRecord record, ITestReportService reportService, string path)
+    {
         var isPdf = string.Equals(Path.GetExtension(path), ".pdf", StringComparison.OrdinalIgnoreCase);
 
         try
         {
+            var folder = Path.GetDirectoryName(Path.GetFullPath(path));
+            if (!string.IsNullOrEmpty(folder))
+                Directory.CreateDirectory(folder);
+
             var html = reportService.GenerateHtml(record);
 
             if (!isPdf)
             {
                 await File.WriteAllTextAsync(path, html);
-                Open(path);
                 return new ReportExportResult(true, "Riport elmentve (HTML).", path);
             }
 
@@ -49,7 +63,6 @@ public static class ReportExporter
             if (error is not null)
                 return new ReportExportResult(false, error, null);
 
-            Open(path);
             return new ReportExportResult(true, "Riport elmentve (PDF).", path);
         }
         catch (Exception ex)
