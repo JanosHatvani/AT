@@ -33,8 +33,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool isDarkTheme;
 
+    // Betöltés közben igaz: a UI szinkronizálása nem alkalmazza újra / menti el a témát.
+    private bool _isLoadingSettings;
+
     partial void OnIsDarkThemeChanged(bool value)
     {
+        if (_isLoadingSettings)
+            return;
+
         _themeService.ApplyTheme(value);
         _settingsService.Current.IsDarkTheme = value;
         _ = _settingsService.SaveAsync();
@@ -101,10 +107,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? screenshotFolderPath;
 
-    // Ha üres, a futtatási előzmények (riportok alapja) az Asztalra kerülnek
-    [ObservableProperty]
-    private string? testHistoryFolderPath;
-
     // Ha üres, a mentett tesztek (XML) az Asztalon lévő "Test" mappába kerülnek
     [ObservableProperty]
     private string? savedTestsFolderPath;
@@ -113,7 +115,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? macrosFolderPath;
 
-    // Ha üresek, az előzmény-gyökér (TestHistoryFolderPath) "runs" / "reports" / "categories" / "schedules" almappáját használja
+    // Ha üresek, az alapértelmezett (Dokumentumok\AT Studio) "runs" / "reports" / "categories" / "schedules" almappáját használja
     [ObservableProperty]
     private string? runsFolderPath;
 
@@ -131,10 +133,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     private static string DesktopPath => Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     private static string Pick(string? configured, string fallback) => string.IsNullOrWhiteSpace(configured) ? fallback : configured;
 
-    private string HistoryRootEffective => Pick(TestHistoryFolderPath, DesktopPath);
+    private static string HistoryRootEffective => HistoryFolders.DefaultRoot;
     private string SavedTestsEffective => Pick(SavedTestsFolderPath, System.IO.Path.Combine(DesktopPath, "Test"));
 
-    public string HistoryRootEffectivePath => HistoryRootEffective;
     public string RunsEffectivePath => Pick(RunsFolderPath, System.IO.Path.Combine(HistoryRootEffective, "runs"));
     public string ReportsEffectivePath => Pick(ReportsFolderPath, System.IO.Path.Combine(HistoryRootEffective, "reports"));
     public string CategoriesEffectivePath => Pick(CategoriesFolderPath, System.IO.Path.Combine(HistoryRootEffective, "categories"));
@@ -144,7 +145,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void RaiseFolderPreviews()
     {
-        OnPropertyChanged(nameof(HistoryRootEffectivePath));
         OnPropertyChanged(nameof(RunsEffectivePath));
         OnPropertyChanged(nameof(ReportsEffectivePath));
         OnPropertyChanged(nameof(CategoriesEffectivePath));
@@ -153,7 +153,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(MacrosEffectivePath));
     }
 
-    partial void OnTestHistoryFolderPathChanged(string? value) => RaiseFolderPreviews();
     partial void OnRunsFolderPathChanged(string? value) => RaiseFolderPreviews();
     partial void OnReportsFolderPathChanged(string? value) => RaiseFolderPreviews();
     partial void OnCategoriesFolderPathChanged(string? value) => RaiseFolderPreviews();
@@ -261,6 +260,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _themeService = themeService;
         _emailNotificationService = emailNotificationService;
         _categoryService = categoryService;
+
+        // A régi "Előzmények gyökérmappája" beállítás átállítása (egyszeri), mielőtt a mezőket betöltjük.
+        HistoryFolders.EnsureMigrated(_settingsService);
+
         LoadFromSettings();
         LoadCategories();
     }
@@ -354,7 +357,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = s.DefaultDesktopAppPath;
         ScreenshotCaptureMode = s.ScreenshotCaptureMode;
         ScreenshotFolderPath = s.ScreenshotFolderPath;
-        TestHistoryFolderPath = s.TestHistoryFolderPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
         MacrosFolderPath = s.MacrosFolderPath;
         RunsFolderPath = s.RunsFolderPath;
@@ -373,13 +375,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         EmailFrom = s.EmailFrom;
         EmailRecipients = s.EmailRecipients;
 
-        // Az IsDarkTheme betöltése NEM az [ObservableProperty] setter-en keresztül történik itt,
-        // mert az OnIsDarkThemeChanged újra elmentené a beállítást és újra alkalmazná a témát —
-        // ez az app induláskor már megtörtént (lásd App.xaml.cs OnStartup), itt csak a UI-t
-        // szinkronizáljuk a tényleges állapottal, mentés/alkalmazás kiváltása nélkül.
+        // Az IsDarkTheme betöltésekor az OnIsDarkThemeChanged nem alkalmazza újra a témát és nem
+        // menti el a beállítást (_isLoadingSettings) — ez induláskor már megtörtént
+        // (lásd App.xaml.cs OnStartup), itt csak a UI-t szinkronizáljuk.
 
-        isDarkTheme = s.IsDarkTheme;
-        OnPropertyChanged(nameof(IsDarkTheme));
+        _isLoadingSettings = true;
+        try { IsDarkTheme = s.IsDarkTheme; }
+        finally { _isLoadingSettings = false; }
     }
 
     [RelayCommand]
@@ -428,7 +430,6 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         switch (key)
         {
-            case "history": TestHistoryFolderPath = dialog.FolderName; break;
             case "runs": RunsFolderPath = dialog.FolderName; break;
             case "reports": ReportsFolderPath = dialog.FolderName; break;
             case "categories": CategoriesFolderPath = dialog.FolderName; break;
@@ -444,7 +445,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         var path = key switch
         {
-            "history" => HistoryRootEffectivePath,
             "runs" => RunsEffectivePath,
             "reports" => ReportsEffectivePath,
             "categories" => CategoriesEffectivePath,
@@ -477,14 +477,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void BrowseTestHistoryFolder()
-    {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Előzmények mentési mappájának kiválasztása" };
-        if (dialog.ShowDialog() == true)
-            TestHistoryFolderPath = dialog.FolderName;
-    }
-
-    [RelayCommand]
     private void BrowseSavedTestsFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Mentett tesztek mappájának kiválasztása" };
@@ -513,7 +505,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.DefaultDesktopAppPath = NullIfEmpty(DefaultDesktopAppPath);
         s.ScreenshotCaptureMode = ScreenshotCaptureMode;
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
-        s.TestHistoryFolderPath = NullIfEmpty(TestHistoryFolderPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
         s.MacrosFolderPath = NullIfEmpty(MacrosFolderPath);
         s.RunsFolderPath = NullIfEmpty(RunsFolderPath);
@@ -575,7 +566,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = null;
         ScreenshotCaptureMode = ScreenshotCaptureMode.Never;
         ScreenshotFolderPath = null;
-        TestHistoryFolderPath = null;
         SavedTestsFolderPath = null;
         MacrosFolderPath = null;
         RunsFolderPath = null;

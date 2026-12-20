@@ -95,7 +95,7 @@ public partial class MobileScreenMirrorWindow : Window
                 ? (dx > 0 ? "Jobbra" : "Balra")
                 : (dy > 0 ? "Le" : "Fel");
 
-            viewModel.AddRecordedSwipeStep(direction);
+            _ = viewModel.AddRecordedSwipeStep(direction);
             return;
         }
 

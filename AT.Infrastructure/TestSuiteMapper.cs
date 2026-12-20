@@ -120,6 +120,10 @@ public sealed class TestStepDto
     [XmlAttribute("retryCount")]
     public int RetryCount { get; set; }
 
+    /// <summary>Várakozás a lépés után (mp) — lásd TestStep.DelayAfterSeconds. Régi fájlokban hiányzik: 0.</summary>
+    [XmlAttribute("delayAfter")]
+    public int DelayAfterSeconds { get; set; }
+
     /// <summary>"Self-healing" tartalék lokátor — lásd TestStep.FallbackLocator. Ugyanaz a
     /// minta, mint a TargetLocator/TargetLocatorType párnál.</summary>
     [XmlElement("FallbackLocator")]
@@ -239,6 +243,7 @@ public static class TestSuiteMapper
         TimeoutSeconds = step.TimeoutSeconds,
         WaitStrategy = step.WaitStrategy,
         RetryCount = step.RetryCount,
+        DelayAfterSeconds = step.DelayAfterSeconds,
         FallbackLocator = step.FallbackLocator,
         FallbackLocatorType = step.FallbackLocatorType,
         ContinueOnError = step.ContinueOnError,
@@ -264,6 +269,7 @@ public static class TestSuiteMapper
         TimeoutSeconds = dto.TimeoutSeconds,
         WaitStrategy = dto.WaitStrategy,
         RetryCount = dto.RetryCount,
+        DelayAfterSeconds = dto.DelayAfterSeconds,
         FallbackLocator = dto.FallbackLocator,
         FallbackLocatorType = dto.FallbackLocatorType,
         ContinueOnError = dto.ContinueOnError,

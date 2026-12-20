@@ -251,6 +251,7 @@ public sealed class TemplateRun
         ContinueOnError = s.ContinueOnError,
         Skip = s.Skip,
         RetryCount = s.RetryCount,
+        DelayAfterSeconds = s.DelayAfterSeconds,
         FallbackLocator = s.FallbackLocator,
         FallbackLocatorType = s.FallbackLocatorType,
         Label = s.Label,

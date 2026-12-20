@@ -185,6 +185,9 @@ public sealed class MacroService : IMacroService
 
                     if (!outcome.Succeeded)
                         throw new MacroFailedException(outcome.ErrorMessage ?? "ismeretlen hiba");
+
+                    if (step.DelayAfterSeconds > 0)
+                        await Task.Delay(TimeSpan.FromSeconds(step.DelayAfterSeconds));
                 }
             }
             catch (MacroFailedException ex) when (step.ContinueOnError)

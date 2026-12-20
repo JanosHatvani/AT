@@ -45,14 +45,16 @@ public sealed class AppSettings
     public string? ScreenshotFolderPath { get; set; }
 
     /// <summary>
-    /// A futtatási előzmények (TestRunRecord JSON-ok) mentési mappája — ha üres,
-    /// az Asztalra kerülnek, ugyanúgy mint a ScreenshotFolderPath esetén.
-    /// Mindhárom modul (Web/Desktop/Mobil) közösen ezt használja.
+    /// RÉGI beállítás (megszűnt "Előzmények gyökérmappája"), csak a frissítés utáni egyszeri
+    /// átállításhoz marad meg — lásd HistoryFolders.EnsureMigrated. Utána mindig üres.
     /// </summary>
     public string? TestHistoryFolderPath { get; set; }
 
-    // Az alábbi mappák egyenként felülírják az előzmény-gyökér (TestHistoryFolderPath) alapértelmezett
-    // almappáját. Ha üresek, a gyökér "runs" / "reports" / "categories" / "schedules" almappáját használjuk.
+    /// <summary>Az adatmappák elrendezésének verziója (az egyszeri átállás jelzésére).</summary>
+    public int FolderLayoutVersion { get; set; }
+
+    // Az alábbi mappák egyenként megadhatók. Ha üresek, az alapértelmezett helyet használjuk:
+    // Dokumentumok\AT Studio\runs / reports / categories / schedules.
 
     /// <summary>A futtatási rekordok (testrun_*.json) mappája.</summary>
     public string? RunsFolderPath { get; set; }

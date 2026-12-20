@@ -119,7 +119,7 @@ public partial class App : Application
         await categoryService.LoadAsync();
 
         // Az ütemezett feladatok betöltése a Beállítások betöltése UTÁN történik (a
-        // ScheduledTaskService a settingsService.Current.TestHistoryFolderPath alapján
+        // ScheduledTaskService a settingsService.Current mappa-beállításai alapján
         // dönti el, hova mentse/honnan olvassa a scheduled-tasks.json-t), de még a
         // MainWindow (és a ScheduledTasksViewModel konstruktorában futó LoadRows) előtt,
         // hogy a nézet első megnyitásakor már a friss listát lássa.

@@ -127,6 +127,10 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     [ObservableProperty]
     private int newRetryCount;
 
+    // Várakozás a lépés sikeres lefutása után (mp) — lásd TestStep.DelayAfterSeconds.
+    [ObservableProperty]
+    private int newDelayAfterSeconds;
+
     // Várakozási stratégia az elem-interakció előtt — lásd TestStep.WaitStrategy. Új lépéseknél
     // alapból "Kattintható" (stabilabb tesztek); a régi, betöltött lépéseknél az eredeti érték marad.
     [ObservableProperty]
@@ -392,7 +396,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         var step = new TestStep
         {
             Id = _editingRow?.Step.Id ?? Guid.NewGuid().ToString("N"),
-            Name = BuildStepName(NewAction, NewLocator, NewValue, NewTargetLocator),
+            Name = BuildStepName(NewAction, NewLocator ?? string.Empty, NewValue ?? string.Empty, NewTargetLocator ?? string.Empty),
             Target = AutomationTarget.Desktop,
             Action = NewAction.ToString(),
             Locator = NewLocator,
@@ -404,6 +408,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             ElementIndex = string.IsNullOrWhiteSpace(NewElementIndex) ? null
                 : (int.TryParse(NewElementIndex, out var parsedIndex) ? parsedIndex : null),
             RetryCount = Math.Max(0, NewRetryCount),
+            DelayAfterSeconds = Math.Max(0, NewDelayAfterSeconds),
             WaitStrategy = NewWaitStrategy,
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
@@ -447,6 +452,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         NewTimeoutSeconds = row.Step.TimeoutSeconds;
         NewElementIndex = row.Step.ElementIndex?.ToString() ?? "";
         NewRetryCount = row.Step.RetryCount;
+        NewDelayAfterSeconds = row.Step.DelayAfterSeconds;
         NewWaitStrategy = row.Step.WaitStrategy;
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
@@ -474,6 +480,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         NewTimeoutSeconds = _defaultTimeoutSeconds;
         NewElementIndex = "";
         NewRetryCount = 0;
+        NewDelayAfterSeconds = 0;
         NewWaitStrategy = WaitStrategy.Clickable;
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
@@ -624,12 +631,15 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     /// <summary>A futás végén hívjuk: a "csak hibás" szűrő az új státuszokhoz igazodik.</summary>
     private void RefreshStepFilterAfterRun()
     {
+        OnPropertyChanged(nameof(HasFailedStep));
+
         if (ShowOnlyFailedSteps)
             ApplyStepFilter();
     }
 
     private void RefreshStepSelectionInfo()
     {
+        OnPropertyChanged(nameof(HasFailedStep));
         OnPropertyChanged(nameof(IsStepFilterActive));
         OnPropertyChanged(nameof(CheckedStepCount));
         OnPropertyChanged(nameof(HasCheckedSteps));
@@ -866,6 +876,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             WaitStrategy = original.WaitStrategy,
             ElementIndex = original.ElementIndex,
             RetryCount = original.RetryCount,
+            DelayAfterSeconds = original.DelayAfterSeconds,
             FallbackLocator = original.FallbackLocator,
             FallbackLocatorType = original.FallbackLocatorType,
             Note = original.Note,
@@ -895,6 +906,24 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
         return RunStepsCoreAsync(startIndex);
     }
+
+    // "Futtatás a hibás lépéstől" — az első hibás lépéstől fut tovább (a megelőző, sikeres
+    // lépéseket kihagyja). Tipikus használat: egy hibás lépés szerkesztése után innen folytatni.
+    public bool HasFailedStep => Steps.Any(s => s.Status == TestStatus.Failed);
+
+    [RelayCommand(CanExecute = nameof(CanRun))]
+    private Task RunFromFailedStepAsync()
+    {
+        var failed = Steps.FirstOrDefault(s => s.Status == TestStatus.Failed);
+        if (failed is null)
+        {
+            _notificationService.Show("Nincs hibás lépés.", NotificationType.Info);
+            return Task.CompletedTask;
+        }
+
+        return RunFromStepAsync(failed);
+    }
+
 
 
     // Igaz, ha az ütemező (a felhasználó jóváhagyásával) megszakítást kért a kézi futtatásra —
@@ -1065,6 +1094,10 @@ public sealed partial class DesktopTestViewModel : ObservableObject
                         break;
                     }
                 }
+
+                // "Várakozás a lépés után" — csak sikeres lépés után.
+                if (wasSuccess && row.Step.DelayAfterSeconds > 0)
+                    await Task.Delay(TimeSpan.FromSeconds(row.Step.DelayAfterSeconds));
 
                 var nextIndex = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
                     stepList, currentIndex, wasSuccess, row.Step.ContinueOnError, out var shouldStop);

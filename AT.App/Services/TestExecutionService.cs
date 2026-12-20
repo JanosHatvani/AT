@@ -157,6 +157,10 @@ public sealed class TestExecutionService : ITestExecutionService
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: true);
                 }
 
+                // "Várakozás a lépés után" — csak sikeres lépés után.
+                if (wasSuccess && state.Step.DelayAfterSeconds > 0)
+                    await Task.Delay(TimeSpan.FromSeconds(state.Step.DelayAfterSeconds));
+
                 var stepList = results.Select(r => r.Step).ToList();
                 var nextIndex = StepFlowResolver.ResolveNextIndex(
                     stepList, currentIndex, wasSuccess, state.Step.ContinueOnError, out var shouldStop);

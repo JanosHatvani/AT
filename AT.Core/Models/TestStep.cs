@@ -84,6 +84,13 @@ public sealed class TestStep
     public int RetryCount { get; set; } = 0;
 
     /// <summary>
+    /// "Várakozás a lépés után" — a lépés SIKERES lefutása után ennyi másodpercet vár, mielőtt a
+    /// következő lépésre lép (fix késleltetés, ha nincs olyan elem-állapot, amire várni lehetne).
+    /// 0 = nincs várakozás. Az idő nem számít bele a lépés futási idejébe.
+    /// </summary>
+    public int DelayAfterSeconds { get; set; } = 0;
+
+    /// <summary>
     /// "Self-healing" tartalék lokátor — ha az elsődleges (Locator/LocatorType) a
     /// Timeout-on belül nem található, a driver EZZEL próbálkozik újra, mielőtt hibásnak
     /// jelölné a lépést. Hasznos, ha egy fejlesztő átnevezett egy AutomationId-t/
@@ -143,6 +150,7 @@ public sealed class TestStep
         ContinueOnError = ContinueOnError,
         Skip = Skip,
         RetryCount = RetryCount,
+        DelayAfterSeconds = DelayAfterSeconds,
         FallbackLocator = FallbackLocator,
         FallbackLocatorType = FallbackLocatorType,
         Label = Label,

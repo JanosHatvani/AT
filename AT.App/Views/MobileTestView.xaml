@@ -381,6 +381,14 @@
                                                         <Run Text="{Binding Step.RetryCount, Mode=OneWay}" />
                                                     </TextBlock>
                                                 </Border>
+<Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                        Visibility="{Binding Step.DelayAfterSeconds, Converter={x:Static conv:IntGreaterThanZeroToVisibilityConverter.Instance}}">
+                                                    <TextBlock Style="{StaticResource TagBadgeTextStyle}">
+                                                        <Run Text="Szünet +" />
+                                                        <Run Text="{Binding Step.DelayAfterSeconds, Mode=OneWay}" />
+<Run Text=" mp" />
+                                                    </TextBlock>
+                                                </Border>
                                                 <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                         Visibility="{Binding Step.FallbackLocator, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
                                                     <TextBlock Text="Self-healing" Style="{StaticResource TagBadgeTextStyle}" />
@@ -497,6 +505,10 @@
                 <WrapPanel Grid.Row="1" Orientation="Horizontal">
             <Button Content="Futtatás" Style="{StaticResource PrimaryButtonStyle}"
                     Command="{Binding RunStepsCommand}" Margin="0,0,10,0" />
+            <Button Content="Futtatás a hibás lépéstől" Style="{StaticResource GhostButtonStyle}" Margin="0,0,10,0"
+                    ToolTip="Az első hibás lépéstől fut tovább (a korábbi, sikeres lépéseket kihagyja) — hibás lépés javítása után ezzel folytathatod"
+                    Command="{Binding RunFromFailedStepCommand}"
+                    Visibility="{Binding HasFailedStep, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
             <Button Content="Leállítás" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding StopAllCommand}" Margin="0,0,10,0" />
             <Button Style="{StaticResource GhostButtonStyle}"
@@ -612,23 +624,25 @@
                     </DockPanel>
                     </StackPanel>
 <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0">
-                    <TextBlock Text="Timeout (mp)" Style="{StaticResource FieldLabelStyle}" />
-                    <TextBox Text="{Binding NewTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                    </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0" IsEnabled="{Binding IsLocatorNeeded}">
+<StackPanel Grid.Column="0" Margin="0,0,4,0" IsEnabled="{Binding IsLocatorNeeded}">
                     <TextBlock Text="Várakozás az elemre" ToolTip="Stabilabb tesztekért: mire vár a program az elem használata előtt." Style="{StaticResource FieldLabelStyle}" />
                     <ComboBox ItemsSource="{x:Static vm:WaitStrategyOptions.All}" SelectedValuePath="Strategy" SelectedValue="{Binding NewWaitStrategy}">
                     <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                     </StackPanel>
+<StackPanel Grid.Column="1" Margin="4,0,0,0"><TextBlock Text="Várakozás utána (mp)" Style="{StaticResource FieldLabelStyle}" ToolTip="Várakozás a lépés után: a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás)." />
+<TextBox Text="{Binding NewDelayAfterSeconds, UpdateSourceTrigger=PropertyChanged}" ToolTip="Várakozás a lépés után: a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás)." /></StackPanel>
 </Grid>
-<Grid Margin="0,0,0,6" IsEnabled="{Binding IsLocatorNeeded}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+<Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
 <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                    <TextBlock Text="Timeout (mp)" Style="{StaticResource FieldLabelStyle}" />
+                    <TextBox Text="{Binding NewTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+<StackPanel Grid.Column="1" Margin="2,0,2,0" IsEnabled="{Binding IsLocatorNeeded}">
                     <TextBlock Text="Újrapróbálkozás" Style="{StaticResource FieldLabelStyle}" />
                     <TextBox Text="{Binding NewRetryCount, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0">
+<StackPanel Grid.Column="2" Margin="4,0,0,0" IsEnabled="{Binding IsLocatorNeeded}">
                     <TextBlock Text="Elem sorszáma" Style="{StaticResource FieldLabelStyle}" />
                     <TextBox Text="{Binding NewElementIndex, UpdateSourceTrigger=PropertyChanged}" ToolTip="Több egyező elemnél hányadikat használja (1-től; üresen az első)." />
                     </StackPanel>

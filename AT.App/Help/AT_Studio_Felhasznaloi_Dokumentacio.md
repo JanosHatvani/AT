@@ -105,6 +105,7 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 - **Elem sorszáma:** ha több egyforma lokátor van, hányadikkal dolgozzon a lépés (1-től számolva, üresen az első).
 - **Várakozás az elemre:** a kattintás, beírás, kijelölés előtt megvárja, hogy az elem megjelenjen / látható legyen / kattintható legyen / stabil legyen (nem mozog). Az **Kattintható (ajánlott)** beállítás a legtöbb esetben stabilabb tesztet ad. Átmeneti hibánál (például egy felugró réteg takarja az elemet) a timeouton belül újrapróbálja.
 - **Újrapróbálkozás:** hányszor próbálja újra a lépést, ha hibás (0 = nincs újrapróbálás).
+- **Várakozás utána (mp):** a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás). Akkor használd, ha nincs olyan elem, amelynek állapotára várhatnál. Ha van (például egy „Betöltés…” felirat, ami eltűnik), jobb a **Várakozás eltűnésre** lépés, mert az azonnal továbbmegy, amint kész. A lépés sorában **Szünet +N mp** jelvény mutatja. A várakozás nem számít bele a lépés futási idejébe.
 - **Tartalék lokátor típusa / Tartalék lokátor:** ha az elsődleges lokátor nem található, ezzel próbálkozik (öngyógyító lépés). Ha a tartalék lokátorral sikerült, figyelmeztetés jelenik meg, hogy érdemes frissíteni az elsődlegest.
 - **Hiba esetén is folytatódjon a futtatás:** a lépés hibája nem állítja le a tesztet.
 - **Kihagyás (ne hajtsa végre):** a lépés a listában marad, de futáskor átugorja.
@@ -119,6 +120,8 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a futási idő, az állapot és a műveletek.
 
 **Sor-műveletek:** Innentől (futtatás ettől a lépéstől), Eddig (futtatás az elejétől eddig a lépésig), Feljebb / Lejjebb (mozgatás), Duplikálás, Szerkesztés, Törlés. A sorok **húzással is átrendezhetők** (a bal oldali fogantyúnál fogva).
+
+**Futtatás a hibás lépéstől:** ha egy futás hibára futott, a lépéslista alatt megjelenik ez a gomb. Az első hibás lépéstől fut tovább, a korábbi sikeres lépéseket kihagyja. Hibás lépés javítása (Szerkesztés, Mentés) után ezzel folytathatod a tesztet, nem kell elölről kezdeni.
 
 **Töréspont:** a sor elején lévő **●** jelre kattintva töréspontot teszel a lépésre (piros = aktív). A futás a lépés végrehajtása előtt megáll (lásd a Futás közben fejezetet).
 
@@ -478,13 +481,14 @@ A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az eg
 
 | Mappa | Mit tárol | Alapértelmezett hely |
 |---|---|---|
-| Előzmények gyökérmappája | az alábbi négy mappa alapja | Asztal |
-| Futások | a futtatási rekordok (Web, Desktop, Mobil közösen) | `<gyökér>\runs` |
-| Riportok | a futásonként automatikusan mentett HTML riportok | `<gyökér>\reports` |
-| Kategóriák | a teszt-kategóriák | `<gyökér>\categories` |
-| Ütemezések | az ütemezett feladatok | `<gyökér>\schedules` |
+| Futások | a futtatási rekordok (Web, Desktop, Mobil közösen) | `Dokumentumok\AT Studio\runs` |
+| Riportok | a futásonként automatikusan mentett HTML riportok | `Dokumentumok\AT Studio\reports` |
+| Kategóriák | a teszt-kategóriák | `Dokumentumok\AT Studio\categories` |
+| Ütemezések | az ütemezett feladatok | `Dokumentumok\AT Studio\schedules` |
 | Mentett tesztek | a mentett tesztek (XML) és a tesztcsomagok | Asztal\Test |
 | Makrók | a közös lépéssorozatok | `<mentett tesztek mappa>\Makrók` |
+
+> **Frissítés a régi beállításról:** a korábbi „Előzmények gyökérmappája” beállítás megszűnt. A program az első indításkor a meglévő adataidat (futások, riportok, kategóriák, ütemezések) a régi helyükön hagyja: a mappák a Beállításokban kitöltve jelennek meg. Ahol még nem volt adat, az új alapértelmezett hely a `Dokumentumok\AT Studio`.
 
 > Ha átállítasz egy mappát, a program onnantól az újban dolgozik. A régi mappa fájljait nem helyezi át, azokat másold át kézzel az új helyre.
 
@@ -537,10 +541,10 @@ Jelölőnégyzet a kis futásablak be- és kikapcsolásához (lásd a Futás kö
 | Mentett tesztek | Mentési mappa (alapból Asztal\Test) | XML |
 | Makrók | Makrók mappa | XML (teszt-fájl) |
 | Tesztcsomagok | a mentési mappa csomag-almappája | XML |
-| Futási előzmények | Futások mappa (alapból `<előzmény-gyökér>\runs`) | JSON, futásonként |
-| Riportok | Riportok mappa (alapból `<előzmény-gyökér>\reports`) | HTML |
-| Kategóriák | Kategóriák mappa (alapból `<előzmény-gyökér>\categories`) | `test-categories.json` |
-| Ütemezések | Ütemezések mappa (alapból `<előzmény-gyökér>\schedules`) | `scheduled-tasks.json` |
+| Futási előzmények | Futások mappa (alapból `Dokumentumok\AT Studio\runs`) | JSON, futásonként |
+| Riportok | Riportok mappa (alapból `Dokumentumok\AT Studio\reports`) | HTML |
+| Kategóriák | Kategóriák mappa (alapból `Dokumentumok\AT Studio\categories`) | `test-categories.json` |
+| Ütemezések | Ütemezések mappa (alapból `Dokumentumok\AT Studio\schedules`) | `scheduled-tasks.json` |
 | Képernyőképek | Képernyőkép mappa | PNG, futásonként almappa |
 | Alapképek | Képernyőkép mappa `Baselines` almappa | PNG |
 | Piszkozatok | `%LocalAppData%\AT Studio\Drafts` | XML |
