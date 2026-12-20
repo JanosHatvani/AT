@@ -184,6 +184,9 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     private TestStepRow? _editingRow;
 
     public bool IsEditing => _editingRow is not null;
+
+    /// <summary>A jelenleg szerkesztett lépéssor (null, ha nincs szerkesztés) — a nézet ehhez görget vissza.</summary>
+    public TestStepRow? EditingRow => _editingRow;
     public string AddButtonLabel => IsEditing ? "Mentés" : "Hozzáadás";
 
     public bool IsLocatorNeeded => !NoLocatorActions.Contains(NewAction);

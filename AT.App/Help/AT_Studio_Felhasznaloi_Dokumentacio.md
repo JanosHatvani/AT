@@ -70,14 +70,26 @@ Az Áttekintés összesíti az elmúlt 30 nap futásait és a közelgő ütemez�
 
 ## 5. A teszt-szerkesztő (közös a három modulban)
 
-A Web, Desktop és Mobil oldal ugyanúgy épül fel. Fentről lefelé:
+A Web, Desktop és Mobil oldal ugyanúgy épül fel.
+
+### Az oldal elrendezése
+
+Az oldal három részre oszlik:
+
+- **Bal oldalt** a főmenü (az ikonnal összecsukható).
+- **Középen** a **lépések listája**, amely önmagában görgethető, alatta a Futtatás, Felvétel és Böngésző bezárása gombokkal.
+- **Jobb oldalt** a teszt neve és kategóriája, alatta az **Új lépés** űrlap. Ez a rész rögzített, nem mozdul a lista görgetésekor.
+
+A teszt **leírása** közvetlenül a teszt neve alatt szerkeszthető. A **változókat** a **Változók** gombbal nyíló ablakban kezelheted (a gomb a változók számát is mutatja). A lépés **Szerkesztés** gombjára kattintva a kurzor a Művelet mezőre kerül, a kártya címe pedig **Lépés szerkesztése** lesz. A **Mentés** vagy **Mégse** után a lista visszagörget a szerkesztett lépéshez. Ha az ablak nagyon alacsony, a jobb oldali rész görgethetővé válik, hogy az űrlap minden mezője elérhető maradjon.
+
+A jobb oldali rész mezői:
 
 ### 5.1. Teszt adatai
 
 - **Teszt megnevezése:** a teszt neve; ez jelenik meg a mentett tesztek, előzmények és riportok között.
 - **Kategória:** csoportosításhoz (a kategóriákat a Beállításokban hozhatod létre). Az Ütemezett feladatok és az Előzmények szűrhetők kategória szerint.
-- **Teszt leírása:** legfeljebb 500 karakter, szabad szöveg.
-- **Változók:** összecsukható panel, ahol a teszt változóit adod meg (lásd a Változók fejezetet). A fejléc mutatja a változók számát.
+- **Teszt leírása:** legfeljebb 500 karakter, szabad szöveg (a teszt neve alatt).
+- **Változók:** a „Változók” gombbal nyíló ablakban, ahol a teszt változóit adod meg (lásd a Változók fejezetet). A fejléc mutatja a változók számát.
 
 ### 5.2. Új lépés űrlap
 

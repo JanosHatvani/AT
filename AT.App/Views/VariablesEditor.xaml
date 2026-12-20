@@ -18,7 +18,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Expander Header="{Binding Header}" IsExpanded="False" Foreground="{DynamicResource Brush.TextPrimary}">
+    <Expander x:Name="RootExpander" Header="{Binding Header}" IsExpanded="False" Foreground="{DynamicResource Brush.TextPrimary}">
         <StackPanel Margin="0,8,0,0">
 
             <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75"

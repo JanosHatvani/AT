@@ -46,7 +46,7 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SidebarWidth))]
     private bool isSidebarExpanded = true;
 
-    public GridLength SidebarWidth => new(IsSidebarExpanded ? 240 : 68);
+    public GridLength SidebarWidth => new(IsSidebarExpanded ? 190 : 68);
 
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarExpanded = !IsSidebarExpanded;

@@ -7,9 +7,28 @@ namespace AT.App.Views;
 
 public partial class WebTestView : UserControl
 {
+    // Három oszlopos elrendezés: középen a görgethető lépéslista, jobbra a teszt adatai + űrlap (lásd SplitViewBehavior).
+    private readonly SplitViewBehavior _splitView;
+
+    private void TestDetailsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext == null)
+            return;
+
+        var window = new TestDetailsWindow(DataContext) { Owner = Window.GetWindow(this) };
+        window.ShowDialog();
+    }
+
     public WebTestView()
     {
         InitializeComponent();
+
+        _splitView = new SplitViewBehavior(this, NewStepCard, NewActionComboBox, StepsList,
+            () =>
+        {
+            var viewModel = DataContext as WebTestViewModel;
+            return (viewModel?.IsEditing ?? false, viewModel?.EditingRow);
+        });
 
         // Enélkül a billentyűparancsok (F5, Ctrl+R, stb.) csak azután működnének, hogy
         // a felhasználó előbb kattint valahova a tartalomban (pl. egy lépéssorra) —

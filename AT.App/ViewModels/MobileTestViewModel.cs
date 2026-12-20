@@ -328,6 +328,9 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private TestStepRow? _editingRow;
 
     public bool IsEditing => _editingRow is not null;
+
+    /// <summary>A jelenleg szerkesztett lépéssor (null, ha nincs szerkesztés) — a nézet ehhez görget vissza.</summary>
+    public TestStepRow? EditingRow => _editingRow;
     public string AddButtonLabel => IsEditing ? "Mentés" : "Hozzáadás";
 
     public bool IsLocatorNeeded => !NoLocatorActions.Contains(NewAction);
@@ -2208,6 +2211,23 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             MatchIndex = matchCount > 1 ? matchIndex : null,
             MatchCount = matchCount > 1 ? matchCount : null
         });
+    }
+
+    /// <summary>A kiválasztott lokátor értékét a vágólapra másolja (a lépésbe beillesztés nélkül).</summary>
+    [RelayCommand]
+    private void CopyInspectorCandidate(LocatorCandidate? candidate)
+    {
+        if (candidate is null || string.IsNullOrEmpty(candidate.Value))
+            return;
+
+        try
+        {
+            Clipboard.SetText(candidate.Value);
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            // a vágólapot épp egy másik program használja — a felhasználó újra megnyomhatja a gombot
+        }
     }
 
     [RelayCommand]
