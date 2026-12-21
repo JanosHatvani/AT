@@ -37,6 +37,14 @@ public sealed class TemplateRun
     private readonly Dictionary<string, long> _counterNext = new(StringComparer.OrdinalIgnoreCase);
     private readonly DateTime _now;
 
+    // Futás közben "Érték mentése változóba" lépéssel előállított értékek (név → érték).
+    private readonly Dictionary<string, string> _runtime = new(StringComparer.OrdinalIgnoreCase);
+
+    // A titkos változók értékei — a hibaüzenetekből és riportokból ezeket maszkoljuk ki.
+    private readonly HashSet<string> _secretValues = new(StringComparer.Ordinal);
+
+    public const string MaskText = "***";
+
     public TemplateRun(IEnumerable<TestVariable> variables, DateTime? now = null)
     {
         _variables = new Dictionary<string, TestVariable>(StringComparer.OrdinalIgnoreCase);
@@ -47,6 +55,56 @@ public sealed class TemplateRun
         }
 
         _now = now ?? DateTime.Now;
+
+        foreach (var v in _variables.Values)
+        {
+            if (v.IsSecret && !string.IsNullOrEmpty(v.FixedValue))
+                _secretValues.Add(v.FixedValue);
+        }
+    }
+
+    /// <summary>A futás közben mentett (StoreText) értékek — a hívó átviheti egy következő (részleges) futásba.</summary>
+    public IReadOnlyDictionary<string, string> RuntimeValues => _runtime;
+
+    /// <summary>Egy futásidejű érték beállítása (felülírja az azonos nevű változót).</summary>
+    public void SetRuntimeValue(string name, string value)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+            _runtime[name.Trim()] = value;
+    }
+
+    /// <summary>Korábbi futás mentett értékeinek átvétele (részleges futtatásnál, pl. "Futtatás innentől").</summary>
+    public void SeedRuntimeValues(IReadOnlyDictionary<string, string>? values)
+    {
+        if (values is null)
+            return;
+
+        foreach (var (name, value) in values)
+            _runtime[name] = value;
+    }
+
+    /// <summary>Ha a (feloldott) lépés "Érték mentése változóba" lépés volt, a kiolvasott szöveget a futás változói közé teszi.</summary>
+    public void CaptureResult(TestStep resolvedStep)
+    {
+        if (resolvedStep.Action != AT.Core.Assertions.CaptureEngine.ActionName)
+            return;
+
+        var name = AT.Core.Assertions.CaptureEngine.ParseName(resolvedStep.Value);
+        if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(resolvedStep.CapturedValue))
+            SetRuntimeValue(name, resolvedStep.CapturedValue);
+    }
+
+    /// <summary>A titkos változók értékeit "***"-ra cseréli a szövegben (hibaüzenet, napló, riport).</summary>
+    public string? Mask(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || _secretValues.Count == 0)
+            return text;
+
+        // A hosszabb titok előbb, hogy a rövidebb ne vágja ketté.
+        foreach (var secret in _secretValues.OrderByDescending(s => s.Length))
+            text = text.Replace(secret, MaskText, StringComparison.Ordinal);
+
+        return text;
     }
 
     /// <summary>A futás során felhasznált számlálók új ("következő") értéke, név szerint.</summary>
@@ -62,6 +120,10 @@ public sealed class TemplateRun
         {
             var name = m.Groups[1].Value;
             var arg = m.Groups[2].Success ? m.Groups[2].Value : null;
+
+            // A futás közben mentett érték (StoreText) mindenekelőtt érvényes.
+            if (_runtime.TryGetValue(name, out var runtimeValue))
+                return runtimeValue;
 
             // Egységes kulcs: a szóköz-eltérések ({{ név }} vs {{név}}) ne adjanak más értéket.
             var key = _variables.ContainsKey(name)
@@ -114,8 +176,17 @@ public sealed class TemplateRun
             variables.Where(v => !string.IsNullOrWhiteSpace(v.Name)).Select(v => v.Name.Trim()),
             StringComparer.OrdinalIgnoreCase);
 
+        // Az "Érték mentése változóba" lépések által futás közben létrehozott nevek is ismertnek számítanak.
+        var stepList = steps.ToList();
+        foreach (var capture in stepList.Where(s => s.Action == AT.Core.Assertions.CaptureEngine.ActionName))
+        {
+            var captured = AT.Core.Assertions.CaptureEngine.ParseName(capture.Value);
+            if (captured.Length > 0)
+                known.Add(captured);
+        }
+
         var unknown = new List<string>();
-        foreach (var step in steps)
+        foreach (var step in stepList)
         {
             foreach (var text in new[] { step.Value, step.Locator, step.TargetLocator, step.FallbackLocator })
             {
@@ -252,6 +323,7 @@ public sealed class TemplateRun
         Skip = s.Skip,
         RetryCount = s.RetryCount,
         DelayAfterSeconds = s.DelayAfterSeconds,
+        CapturedValue = s.CapturedValue,
         FallbackLocator = s.FallbackLocator,
         FallbackLocatorType = s.FallbackLocatorType,
         Label = s.Label,

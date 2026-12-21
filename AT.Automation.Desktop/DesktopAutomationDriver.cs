@@ -947,12 +947,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 return null;
 
             case DesktopStepAction.SelectComboBoxItem:
-                Interact(desktopEl =>
-                {
-                    var combo = desktopEl.AsComboBox();
-                    combo.Expand();
-                    combo.Select(step.Value ?? string.Empty);
-                });
+                Interact(desktopEl => SelectComboBoxItem(desktopEl, step.Value ?? string.Empty));
                 return null;
 
             case DesktopStepAction.DragAndDrop:
@@ -1007,6 +1002,22 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 return null;
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
+            case DesktopStepAction.StoreText:
+            {
+                var captureName = CaptureEngine.ParseName(step.Value);
+                if (string.IsNullOrEmpty(captureName))
+                    throw new InvalidOperationException("Az Érték mezőben meg kell adni a változó nevét (pl. dokszam).");
+
+                string? captured = null;
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementText(el), step.Value, out captured);
+                });
+                step.CapturedValue = captured;
+                return null;
+            }
+
             case DesktopStepAction.AssertText:
                 AssertionEngine.Poll(timeout, () =>
                 {
@@ -1183,6 +1194,105 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
     {
         if (_automation is null)
             throw new InvalidOperationException("Az UI Automation motor nincs elindítva — hívd meg előbb a StartAsync-et.");
+    }
+
+    // ===== Lista-elem kiválasztása legördülő listából =====
+
+    /// <summary>Kiválaszt egy elemet egy legördülő listából (ComboBox) a szövege alapján.
+    /// Több módszert próbál sorban, mert a vezérlők nem egyformán viselkednek:
+    /// 1) a szabványos kinyitás + kiválasztás (UI Automation minta),
+    /// 2) ha ez nem megy (egyedi vezérlő, nincs "kinyitás" minta), a legördülőre kattint, és
+    ///    a nyíló lista elemei között keres szöveg szerint (kis/nagybetű nélkül), majd rákattint.</summary>
+    private void SelectComboBoxItem(AutomationElement element, string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            throw new ArgumentException("Az Érték mezőben add meg a kiválasztandó lista-elem szövegét.");
+
+        var combo = element.AsComboBox();
+
+        // 1) Szabványos mód
+        try
+        {
+            combo.Expand();
+            Thread.Sleep(150);
+            combo.Select(text);
+            return;
+        }
+        catch (Exception)
+        {
+            // nem támogatott vagy nem találta az elemet — jöhet a kézi mód
+        }
+
+        // 2) Kézi mód: nyissuk ki kattintással, ha még nem nyílt le
+        var expanded = false;
+        try { expanded = combo.ExpandCollapseState == ExpandCollapseState.Expanded; } catch { }
+        if (!expanded)
+        {
+            element.Click();
+            Thread.Sleep(400);
+        }
+
+        var item = FindComboItem(element, text, out var available);
+        if (item is null)
+        {
+            throw new InvalidOperationException(
+                $"A lista-elem nem található: \"{text}\". " +
+                (available.Count > 0
+                    ? "A listában ezek látszanak: " + string.Join(" | ", available.Take(10)) + (available.Count > 10 ? " …" : "")
+                    : "A lista nem nyílt le, vagy üres."));
+        }
+
+        try { item.Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView(); } catch { }
+
+        var selection = item.Patterns.SelectionItem.PatternOrDefault;
+        if (selection is not null)
+        {
+            try { selection.Select(); return; }
+            catch (Exception) { /* kattintás lesz */ }
+        }
+
+        item.Click();
+    }
+
+    /// <summary>A legördülő saját elemei, majd az ugyanahhoz a folyamathoz tartozó top-level
+    /// ablakok (a nyíló lista gyakran külön ablak) között keres: előbb pontos, utána kis/nagybetűtől
+    /// és a szélső szóközöktől független egyezés.</summary>
+    private AutomationElement? FindComboItem(AutomationElement combo, string text, out List<string> available)
+    {
+        available = new List<string>();
+        var wanted = text.Trim();
+
+        var roots = new List<AutomationElement> { combo };
+        try
+        {
+            var pid = combo.Properties.ProcessId.ValueOrDefault;
+            roots.AddRange(_automation!.GetDesktop().FindAllChildren()
+                .Where(c => c.Properties.ProcessId.ValueOrDefault == pid));
+        }
+        catch { /* csak a legördülő saját elemei között keresünk */ }
+
+        foreach (var root in roots)
+        {
+            try
+            {
+                var items = root.FindAllDescendants(cf => cf.ByControlType(ControlType.ListItem));
+                foreach (var candidate in items)
+                {
+                    var name = candidate.Name?.Trim();
+                    if (!string.IsNullOrEmpty(name) && !available.Contains(name)) available.Add(name);
+                    if (string.Equals(name, wanted, StringComparison.Ordinal)) return candidate;
+                }
+
+                foreach (var candidate in items)
+                {
+                    if (string.Equals(candidate.Name?.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+                        return candidate;
+                }
+            }
+            catch { /* ez a gyökér nem olvasható — jöhet a következő */ }
+        }
+
+        return null;
     }
 
     // ===== Ablak-felismerés: az elavult főablak (indító / splash / betöltő ablak) kezelése =====

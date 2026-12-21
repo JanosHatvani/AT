@@ -966,6 +966,12 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
         var template = new TemplateRun(variableModels);
 
+        // Videófelvétel (ha a Beállításokban be van kapcsolva) — a futás végén áll le.
+        var videoRecorder = new AT.Infrastructure.VideoRecorder();
+        var videoStartError = videoRecorder.TryStart(_settingsService.Current, TestName);
+        if (videoStartError is not null)
+            _notificationService.Show(videoStartError, NotificationType.Warning);
+
         IsRunning = true;
 
         _abortRequested = false;
@@ -1070,12 +1076,12 @@ public sealed partial class DesktopTestViewModel : ObservableObject
                     }
                     catch (Exception ex)
                     {
-                        lastErrorMessage = ex.Message;
+                        lastErrorMessage = template.Mask(ex.Message);
 
                         if (attempt < maxAttempts)
                         {
                             _notificationService.Show(
-                                $"{row.Step.Name} — {attempt}. próbálkozás sikertelen ({ex.Message}), újrapróbálás ({maxAttempts - attempt} van hátra)…",
+                                $"{row.Step.Name} — {attempt}. próbálkozás sikertelen ({template.Mask(ex.Message)}), újrapróbálás ({maxAttempts - attempt} van hátra)…",
                                 NotificationType.Warning);
                             await Task.Delay(300);
                             continue;
@@ -1135,6 +1141,11 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             _progress = null;
 
             _schedulerService.SetModuleBusy(AutomationTarget.Desktop, false);
+
+            var videoFile = await videoRecorder.StopAsync();
+            if (videoFile is not null)
+                _notificationService.Show($"Videófelvétel mentve: {videoFile}", NotificationType.Info);
+            videoRecorder.Dispose();
 
             await Variables.CommitAsync(template, _currentFilePath, _fileService);
 
@@ -1494,6 +1505,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         DesktopStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
         DesktopStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
         DesktopStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
+        DesktopStepAction.StoreText => $"Érték mentése: {{{{{AT.Core.Assertions.CaptureEngine.ParseName(value)}}}}} ← {locator}",
         DesktopStepAction.RunMacro => $"Makró futtatása → {value}",
         DesktopStepAction.Close => "Alkalmazás bezárása",
         _ => action.ToString()

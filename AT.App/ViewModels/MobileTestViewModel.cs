@@ -1310,6 +1310,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         var template = new TemplateRun(variableModels);
 
+        // Videófelvétel (ha a Beállításokban be van kapcsolva) — a futás végén áll le.
+        var videoRecorder = new AT.Infrastructure.VideoRecorder();
+        var videoStartError = videoRecorder.TryStart(_settingsService.Current, TestName);
+        if (videoStartError is not null)
+            _notificationService.Show(videoStartError, NotificationType.Warning);
+
         IsRunning = true;
 
         _abortRequested = false;
@@ -1424,12 +1430,12 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                     }
                     catch (Exception ex)
                     {
-                        lastErrorMessage = ex.Message;
+                        lastErrorMessage = template.Mask(ex.Message);
 
                         if (attempt < maxAttempts)
                         {
                             _notificationService.Show(
-                                $"{row.Step.Name} — {attempt}. próbálkozás sikertelen ({ex.Message}), újrapróbálás ({maxAttempts - attempt} van hátra)…",
+                                $"{row.Step.Name} — {attempt}. próbálkozás sikertelen ({template.Mask(ex.Message)}), újrapróbálás ({maxAttempts - attempt} van hátra)…",
                                 NotificationType.Warning);
                             await Task.Delay(300);
                             continue;
@@ -1446,7 +1452,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                         // sikertelen", a tényleges, cselekvésre ösztönző okot meg kellene
                         // keresnie a lépéslistában.
                         _notificationService.Show(
-                            $"Lépés sikertelen: {row.Step.Name} — {ex.Message}" + (attempt > 1 ? $" ({attempt} próbálkozás után)" : ""),
+                            $"Lépés sikertelen: {row.Step.Name} — {template.Mask(ex.Message)}" + (attempt > 1 ? $" ({attempt} próbálkozás után)" : ""),
                             NotificationType.Error);
 
                         await CaptureScreenshotIfNeededAsync(row, isFailure: true);
@@ -1496,6 +1502,11 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             _progress = null;
 
             _schedulerService.SetModuleBusy(AutomationTarget.Android, false);
+
+            var videoFile = await videoRecorder.StopAsync();
+            if (videoFile is not null)
+                _notificationService.Show($"Videófelvétel mentve: {videoFile}", NotificationType.Info);
+            videoRecorder.Dispose();
 
             await Variables.CommitAsync(template, _currentFilePath, _fileService);
 
@@ -2373,6 +2384,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.AssertNotVisible => $"Ellenőrzés: nem látható → {locator}",
         MobileStepAction.AssertNumber => $"Ellenőrzés: szám {value} → {locator}",
         MobileStepAction.AssertScreenshot => $"Ellenőrzés: képernyőkép egyezik → {value}",
+        MobileStepAction.StoreText => $"Érték mentése: {{{{{AT.Core.Assertions.CaptureEngine.ParseName(value)}}}}} ← {locator}",
         MobileStepAction.RunMacro => $"Makró futtatása → {value}",
         MobileStepAction.Close => "Alkalmazás bezárása",
         //MobileStepAction.StopEmulator => "Emulátor leállítása",

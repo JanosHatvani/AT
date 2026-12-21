@@ -70,6 +70,97 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? defaultDesktopAppPath;
 
+    // Videófelvétel futás közben (ffmpeg)
+    [ObservableProperty]
+    private bool recordVideo;
+
+    [ObservableProperty]
+    private string? videoFolderPath;
+
+    [ObservableProperty]
+    private string? ffmpegPath;
+
+    /// <summary>A ténylegesen használt videómappa (üres mező esetén az alapértelmezett).</summary>
+    public string EffectiveVideoFolder => string.IsNullOrWhiteSpace(VideoFolderPath)
+        ? System.IO.Path.Combine(HistoryFolders.DefaultRoot, "Videók")
+        : VideoFolderPath.Trim();
+
+    partial void OnVideoFolderPathChanged(string? value) => OnPropertyChanged(nameof(EffectiveVideoFolder));
+
+    public string FfmpegStatus
+        => VideoRecorder.FindFfmpeg(FfmpegPath) is { } p ? "ffmpeg megtalálva: " + p : "Az ffmpeg.exe nem található — add meg az útvonalát, vagy tedd az alkalmazás mellé.";
+
+    partial void OnFfmpegPathChanged(string? value) => OnPropertyChanged(nameof(FfmpegStatus));
+
+    public bool IsFfmpegMissing => VideoRecorder.FindFfmpeg(FfmpegPath) is null;
+
+    /// <summary>
+    /// A videófelvétel bekapcsolásakor ellenőrzi, hogy van-e ffmpeg. Ha nincs, felajánlja a letöltést és telepítést;
+    /// ha a felhasználó nemet mond vagy a telepítés nem sikerül, a jelölés visszaáll.
+    /// </summary>
+    partial void OnRecordVideoChanged(bool value)
+    {
+        if (_isLoadingSettings || !value || !IsFfmpegMissing)
+            return;
+
+        var answer = System.Windows.MessageBox.Show(
+            "A videófelvételhez az ffmpeg program szükséges, ami még nincs telepítve.\n\n" +
+            "Letöltöd és telepíted most? (kb. 100 MB, admin jog nem kell)",
+            "Videófelvétel", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+
+        if (answer != System.Windows.MessageBoxResult.Yes)
+        {
+            RecordVideo = false;
+            return;
+        }
+
+        if (!RunFfmpegInstall())
+            RecordVideo = false;
+    }
+
+    private bool RunFfmpegInstall()
+    {
+        var window = new AT.App.Views.FfmpegInstallWindow { Owner = System.Windows.Application.Current?.MainWindow };
+        var ok = window.ShowDialog() == true;
+        OnPropertyChanged(nameof(FfmpegStatus));
+        OnPropertyChanged(nameof(IsFfmpegMissing));
+        return ok;
+    }
+
+    [RelayCommand]
+    private void InstallFfmpeg() => RunFfmpegInstall();
+
+    [RelayCommand]
+    private void BrowseVideoFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Videómappa kiválasztása" };
+        if (dialog.ShowDialog() == true)
+            VideoFolderPath = dialog.FolderName;
+    }
+
+    [RelayCommand]
+    private void BrowseFfmpeg()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "ffmpeg.exe kiválasztása", Filter = "ffmpeg|ffmpeg.exe|Minden fájl|*.*" };
+        if (dialog.ShowDialog() == true)
+            FfmpegPath = dialog.FileName;
+    }
+
+    [RelayCommand]
+    private void OpenVideoFolder()
+    {
+        try
+        {
+            var folder = EffectiveVideoFolder;
+            System.IO.Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch
+        {
+            // a mappa nem hozható létre / nem nyitható meg — a mezőben látszik az útvonal
+        }
+    }
+
     // Soha / csak hiba esetén / minden lépés után készítsen-e képernyőképet
     [ObservableProperty]
     private ScreenshotCaptureMode screenshotCaptureMode = ScreenshotCaptureMode.OnErrorOnly;
@@ -357,6 +448,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = s.DefaultDesktopAppPath;
         ScreenshotCaptureMode = s.ScreenshotCaptureMode;
         ScreenshotFolderPath = s.ScreenshotFolderPath;
+        RecordVideo = s.RecordVideo;
+        VideoFolderPath = s.VideoFolderPath;
+        FfmpegPath = s.FfmpegPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
         MacrosFolderPath = s.MacrosFolderPath;
         RunsFolderPath = s.RunsFolderPath;
@@ -505,6 +599,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.DefaultDesktopAppPath = NullIfEmpty(DefaultDesktopAppPath);
         s.ScreenshotCaptureMode = ScreenshotCaptureMode;
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
+        s.RecordVideo = RecordVideo;
+        s.VideoFolderPath = NullIfEmpty(VideoFolderPath);
+        s.FfmpegPath = NullIfEmpty(FfmpegPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
         s.MacrosFolderPath = NullIfEmpty(MacrosFolderPath);
         s.RunsFolderPath = NullIfEmpty(RunsFolderPath);
@@ -566,6 +663,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = null;
         ScreenshotCaptureMode = ScreenshotCaptureMode.Never;
         ScreenshotFolderPath = null;
+        RecordVideo = false;
+        VideoFolderPath = null;
+        FfmpegPath = null;
         SavedTestsFolderPath = null;
         MacrosFolderPath = null;
         RunsFolderPath = null;

@@ -91,6 +91,12 @@ public sealed class TestStep
     public int DelayAfterSeconds { get; set; } = 0;
 
     /// <summary>
+    /// Futásidejű kimenet, NEM kerül mentésre: az "Érték mentése változóba" (StoreText) lépés itt adja
+    /// át a kiolvasott szöveget a futtatónak, ami a TemplateRun-ba teszi.
+    /// </summary>
+    public string? CapturedValue { get; set; }
+
+    /// <summary>
     /// "Self-healing" tartalék lokátor — ha az elsődleges (Locator/LocatorType) a
     /// Timeout-on belül nem található, a driver EZZEL próbálkozik újra, mielőtt hibásnak
     /// jelölné a lépést. Hasznos, ha egy fejlesztő átnevezett egy AutomationId-t/

@@ -69,5 +69,8 @@ public enum WebStepAction
     AssertUrl,
 
     /// <summary>Makró futtatása (közös lépéssorozat) — az Érték mezőben a makró neve a Makrók oldalról.</summary>
-    RunMacro
+    RunMacro,
+
+    /// <summary>Érték mentése változóba: az elem szövegét futás közben egy változóba teszi, amit a következő lépések {{név}} helyőrzővel használhatnak. Érték: "valtozonev" vagy "valtozonev;regex".</summary>
+    StoreText
 }

@@ -49,4 +49,12 @@ public sealed class TestVariable
 
     /// <summary>Fix érték.</summary>
     public string? FixedValue { get; set; }
+
+    /// <summary>Titkos érték (jelszó, PIN): a fájlban titkosítva tárolódik, a felületen elrejtve
+    /// jelenik meg, a riportokban és hibaüzenetekben pedig csillagozva. Csak fix értéknél használható.</summary>
+    public bool IsSecret { get; set; }
+
+    /// <summary>Csak betöltéskor kerül beállításra: a titkosított érték ezzel a Windows-felhasználóval
+    /// vagy ezen a gépen nem olvasható vissza, ezért újra meg kell adni.</summary>
+    public bool SecretUnreadable { get; set; }
 }

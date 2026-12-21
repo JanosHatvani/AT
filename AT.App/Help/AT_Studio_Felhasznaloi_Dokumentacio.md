@@ -335,6 +335,25 @@ Változó definiálása nélkül is használhatók: `{{datum}}`, `{{ido}}`, `{{d
 
 Példa: egy regisztrációs teszt e-mail cím mezőjébe `teszt{{szam:6}}@example.com` kerülhet, így minden futás új címet használ.
 
+### 11.3. Titkos változók (jelszavak, PIN-kódok)
+
+A **Fix érték** típusú változónál bejelölhető a **Titkos (jelszó, PIN)** jelölőnégyzet. Titkos változónál:
+
+- az érték a beviteli mezőben pontokkal elrejtve látszik;
+- a teszt fájljában **titkosítva** tárolódik (Windows DPAPI, az aktuális Windows-felhasználóhoz kötve), nem nyílt szövegként;
+- a hibaüzenetekben, a naplóban, az előzményekben és a riportokban az értéke helyett `***` jelenik meg.
+
+A titkosított érték csak ugyanazzal a Windows-felhasználóval, ugyanazon a gépen olvasható vissza. Ha a tesztet másik gépen vagy másik felhasználóval nyitod meg, a program jelzi, hogy a titkos értéket újra meg kell adni. Az ütemezett és a parancssoros futtatást is ugyanazzal a Windows-felhasználóval kell indítani. A Beállításokban megadott SMTP jelszó és telefon-feloldó PIN is ugyanígy titkosítva kerül a beállításfájlba.
+
+### 11.4. Érték mentése változóba futás közben
+
+Az **Érték mentése változóba** (StoreText) lépés kiolvassa egy elem szövegét, és egy változóba teszi, amit a következő lépések `{{név}}` alakban használhatnak. Hasznos például, ha a rendszer generál azonosítót (dokumentumszámot), és azt később keresni, ellenőrizni kell.
+
+- **Lokátor:** az az elem, amelyből a szöveg kiolvasódik.
+- **Érték:** `valtozonev` – az elem teljes szövege kerül a változóba; vagy `valtozonev;regex` – a reguláris kifejezés első találata (ha van csoport, az első csoport). Példa: `dokszam;BT-\d+`.
+- A változót nem kell előre felvenni a Változók panelen. A lépés a timeouton belül újrapróbálja a kiolvasást, ha az elem még üres vagy nem található.
+- Az érték csak az adott futás alatt él, a fájlba nem íródik vissza.
+
 ## 12. Makrók
 
 A makró egy mentett teszt lépései, amelyekre név alapján hivatkozol más tesztekből.
@@ -498,6 +517,11 @@ A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az eg
 - **Mikor készüljön képernyőkép:** **Soha**, **Csak hiba esetén** (alapértelmezett), vagy **Minden lépés után**.
 
 > A hibás futásról küldött e-mailben a hibás lépések képernyőképei is megjelennek, de csak akkor, ha a mód nem „Soha".
+
+**Videófelvétel:** a **Videófelvétel készítése futás közben** jelölőnégyzettel kapcsolható be (alapból ki van kapcsolva). Bekapcsolva minden futásról (Web, Desktop, Mobil, ütemezett) videó készül az elsődleges képernyőről, `teszt-neve_időbélyeg.mp4` néven.
+
+- **Videómappa:** a felvételek helye (Tallózás / Megnyitás). Üresen a Dokumentumok\AT Studio\Videók mappa; alatta a „Használt mappa" sor mutatja a tényleges helyet.
+- **ffmpeg:** a felvételt az ffmpeg készíti. A jelölőnégyzet bekapcsolásakor a program ellenőrzi, hogy megvan-e; ha nincs, felajánlja a **letöltést és telepítést** (kb. 100 MB, admin jog nem kell, haladásjelzős ablakban). A telepítés a `%AppData%\AT\tools` mappába történik, külön beállítás nem kell. Ha nem szeretnéd letölteni, nemleges válasznál a jelölés visszaáll. Saját ffmpeg.exe is megadható az **ffmpeg.exe útvonala** mezőben; üresen a program ezt keresi: telepített példány, az alkalmazás mellett (vagy `tools` mappájában), majd a PATH. Ha futáskor mégsem található, a futás felvétel nélkül, figyelmeztetéssel megy tovább.
 
 ### 18.6. Ellenőrző alapképek
 

@@ -96,6 +96,17 @@ public sealed class AppSettings
     /// </summary>
     public string? SmtpPassword { get; set; }
 
+    // ---------- Videófelvétel ----------
+
+    /// <summary>Futás közben videófelvétel készül a képernyőről (alapból kikapcsolva).</summary>
+    public bool RecordVideo { get; set; }
+
+    /// <summary>Ebbe a mappába kerülnek a felvételek. Üres: Dokumentumok\AT Studio\Videók.</summary>
+    public string? VideoFolderPath { get; set; }
+
+    /// <summary>Az ffmpeg.exe elérési útja. Üres: az alkalmazás mellett vagy a PATH-ban keresi.</summary>
+    public string? FfmpegPath { get; set; }
+
     /// <summary>SSL/TLS titkosítás használata a kapcsolathoz.</summary>
     public bool SmtpUseSsl { get; set; } = true;
 

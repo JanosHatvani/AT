@@ -1,4 +1,5 @@
 ﻿using System.Text.Json;
+using AT.Core.Security;
 
 namespace AT.Infrastructure;
 
@@ -34,6 +35,11 @@ public sealed class SettingsService : ISettingsService
 
             var json = await File.ReadAllTextAsync(FilePath);
             Current = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+
+            // A jelszó és a PIN a fájlban titkosítva van (Windows DPAPI); a memóriában sima szöveg.
+            // A régi, titkosítatlan értékek is betölthetők, a következő mentéskor védetté válnak.
+            Current.SmtpPassword = SecretProtector.Unprotect(Current.SmtpPassword);
+            Current.PhoneUnlockPin = SecretProtector.Unprotect(Current.PhoneUnlockPin);
         }
         catch
         {
@@ -48,7 +54,22 @@ public sealed class SettingsService : ISettingsService
         var directory = Path.GetDirectoryName(FilePath)!;
         Directory.CreateDirectory(directory);
 
-        var json = JsonSerializer.Serialize(Current, JsonOptions);
+        // Csak a lemezre kerülő másolatban titkosítunk, a memóriabeli értékek változatlanok maradnak.
+        var plainPassword = Current.SmtpPassword;
+        var plainPin = Current.PhoneUnlockPin;
+        string json;
+        try
+        {
+            Current.SmtpPassword = SecretProtector.Protect(plainPassword);
+            Current.PhoneUnlockPin = SecretProtector.Protect(plainPin);
+            json = JsonSerializer.Serialize(Current, JsonOptions);
+        }
+        finally
+        {
+            Current.SmtpPassword = plainPassword;
+            Current.PhoneUnlockPin = plainPin;
+        }
+
         await File.WriteAllTextAsync(FilePath, json);
     }
 }

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using AT.Core.Assertions;
 using AT.Core.Contracts;
@@ -1154,6 +1154,22 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 }
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) =====
+            case MobileStepAction.StoreText:
+            {
+                var captureName = CaptureEngine.ParseName(step.Value);
+                if (string.IsNullOrEmpty(captureName))
+                    throw new InvalidOperationException("Az Érték mezőben meg kell adni a változó nevét (pl. dokszam).");
+
+                string? captured = null;
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, step.Value, out captured);
+                });
+                step.CapturedValue = captured;
+                return null;
+            }
+
             case MobileStepAction.AssertText:
                 AssertionEngine.Poll(timeout, () =>
                 {

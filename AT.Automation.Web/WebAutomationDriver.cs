@@ -646,6 +646,22 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 }
 
             // ===== ELLENŐRZŐ LÉPÉSEK (assert) — a timeout-on belül újrapróbálják, utána AssertionFailedException =====
+            case WebStepAction.StoreText:
+            {
+                var captureName = CaptureEngine.ParseName(step.Value);
+                if (string.IsNullOrEmpty(captureName))
+                    throw new InvalidOperationException("Az Érték mezőben meg kell adni a változó nevét (pl. dokszam).");
+
+                string? captured = null;
+                AssertionEngine.Poll(timeout, () =>
+                {
+                    var el = ProbeNow();
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, step.Value, out captured);
+                });
+                step.CapturedValue = captured;
+                break;
+            }
+
             case WebStepAction.AssertText:
                 AssertionEngine.Poll(timeout, () =>
                 {

@@ -181,7 +181,7 @@ public sealed class MacroService : IMacroService
                 else
                 {
                     var outcome = await StepRetryExecutor.ExecuteWithRetryAsync(
-                        () => execute(template.ResolveStep(step)), step.RetryCount);
+                        () => MacroRunner.ExecuteResolvedAsync(step, template, execute), step.RetryCount);
 
                     if (!outcome.Succeeded)
                         throw new MacroFailedException(outcome.ErrorMessage ?? "ismeretlen hiba");
@@ -215,10 +215,19 @@ public sealed class MacroService : IMacroService
 /// </summary>
 public static class MacroRunner
 {
+    /// <summary>Feloldja a lépés helyőrzőit, lefuttatja, majd ha "Érték mentése változóba" lépés volt, a kiolvasott értéket eltárolja a futás változói közé.</summary>
+    public static async Task ExecuteResolvedAsync(TestStep step, TemplateRun template, Func<TestStep, Task> execute)
+    {
+        var resolved = template.ResolveStep(step);
+        resolved.CapturedValue = null;
+        await execute(resolved);
+        template.CaptureResult(resolved);
+    }
+
     public static Task ExecuteAsync(TestStep step, AutomationTarget target, TemplateRun template, Func<TestStep, Task> execute)
     {
         if (step.Action != MacroService.ActionName)
-            return execute(template.ResolveStep(step));
+            return ExecuteResolvedAsync(step, template, execute);
 
         var macros = MacroService.Current ?? throw new InvalidOperationException("A makró-szolgáltatás nem érhető el.");
         return macros.RunAsync(template.ResolveStep(step).Value ?? "", target, template, execute);
@@ -228,7 +237,13 @@ public static class MacroRunner
     public static async Task<string?> ExecuteWithResultAsync(TestStep step, AutomationTarget target, TemplateRun template, Func<TestStep, Task<string?>> execute)
     {
         if (step.Action != MacroService.ActionName)
-            return await execute(template.ResolveStep(step));
+        {
+            var resolved = template.ResolveStep(step);
+            resolved.CapturedValue = null;
+            var result = await execute(resolved);
+            template.CaptureResult(resolved);
+            return result;
+        }
 
         await ExecuteAsync(step, target, template, async s => { await execute(s); });
         return null;

@@ -69,6 +69,12 @@ public sealed class TestVariableDto
     [XmlAttribute("padding")]
     public int Padding { get; set; }
 
+    /// <summary>Titkos érték: a FixedValue titkosítva (enc:v1:…) van a fájlban.</summary>
+    [XmlAttribute("secret")]
+    public bool IsSecret { get; set; }
+
+    public bool ShouldSerializeIsSecret() => IsSecret;
+
     [XmlAttribute("format")]
     public string? Format { get; set; }
 
@@ -214,21 +220,35 @@ public static class TestSuiteMapper
         Padding = v.Padding,
         Format = v.Format,
         Length = v.Length,
-        FixedValue = v.FixedValue
+        // Titkos érték a fájlban titkosítva tárolódik (Windows DPAPI, az aktuális felhasználóhoz kötve).
+        FixedValue = v.IsSecret ? AT.Core.Security.SecretProtector.Protect(v.FixedValue) : v.FixedValue,
+        IsSecret = v.IsSecret
     };
 
-    public static TestVariable ToVariable(TestVariableDto dto) => new()
+    public static TestVariable ToVariable(TestVariableDto dto)
     {
-        Name = dto.Name,
-        Type = dto.Type,
-        Prefix = dto.Prefix,
-        Suffix = dto.Suffix,
-        NextValue = dto.NextValue,
-        Padding = dto.Padding,
-        Format = dto.Format,
-        Length = dto.Length,
-        FixedValue = dto.FixedValue
-    };
+        var fixedValue = dto.FixedValue;
+        var readable = true;
+        if (dto.IsSecret)
+            fixedValue = AT.Core.Security.SecretProtector.Unprotect(dto.FixedValue, out readable) ?? string.Empty;
+
+        var unreadable = !readable;
+
+        return new TestVariable
+        {
+            Name = dto.Name,
+            Type = dto.Type,
+            Prefix = dto.Prefix,
+            Suffix = dto.Suffix,
+            NextValue = dto.NextValue,
+            Padding = dto.Padding,
+            Format = dto.Format,
+            Length = dto.Length,
+            FixedValue = fixedValue,
+            IsSecret = dto.IsSecret,
+            SecretUnreadable = unreadable
+        };
+    }
 
     public static TestStepDto ToDto(TestStep step) => new()
     {

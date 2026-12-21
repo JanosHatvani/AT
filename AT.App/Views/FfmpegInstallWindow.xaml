@@ -1,0 +1,37 @@
+<Window x:Class="AT.App.Views.FfmpegInstallWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ffmpeg letöltése"
+        Width="460" Height="220"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource Brush.Surface}">
+
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="Videófelvétel: az ffmpeg letöltése és telepítése"
+                   Style="{StaticResource SectionTitleStyle}" TextWrapping="Wrap" />
+
+        <TextBlock Grid.Row="1" x:Name="StatusText" Margin="0,12,0,8" TextWrapping="Wrap"
+                   Foreground="{StaticResource Brush.TextPrimary}" Text="Indítás…" />
+
+        <ProgressBar Grid.Row="2" x:Name="Bar" Height="8" Minimum="0" Maximum="1" />
+
+        <TextBlock Grid.Row="3" x:Name="ErrorText" Margin="0,10,0,0" TextWrapping="Wrap"
+                   Foreground="#E5484D" Visibility="Collapsed" />
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="RetryButton" Content="Újra" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                    Visibility="Collapsed" Click="Retry_Click" />
+            <Button x:Name="CloseButton" Content="Mégse" Style="{StaticResource GhostButtonStyle}" Click="Close_Click" />
+        </StackPanel>
+    </Grid>
+</Window>

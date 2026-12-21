@@ -178,6 +178,41 @@
                 <TextBlock Text="Ha üresen hagyod, a képernyőképek az Asztalra kerülnek. Minden futtatáshoz külön, a teszt nevét és időbélyeget tartalmazó almappa jön létre ezen a mappán belül."
                            Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
 
+                <TextBlock Text="Videófelvétel" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,6" />
+                <CheckBox Content="Videófelvétel készítése futás közben" IsChecked="{Binding RecordVideo}" Margin="0,0,0,8" />
+                <TextBlock Text="Videómappa" Style="{StaticResource FieldLabelStyle}" />
+                <Grid IsEnabled="{Binding RecordVideo}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding VideoFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                            Command="{Binding BrowseVideoFolderCommand}" />
+                    <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding OpenVideoFolderCommand}" />
+                </Grid>
+                <TextBlock Text="{Binding EffectiveVideoFolder, StringFormat='Használt mappa: {0}'}"
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="ffmpeg.exe útvonala (üresen: az alkalmazás mellett vagy a PATH-ban keresi)" Style="{StaticResource FieldLabelStyle}" Margin="0,10,0,0" />
+                <Grid IsEnabled="{Binding RecordVideo}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Grid.Column="0" Text="{Binding FfmpegPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                    <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}"
+                            Command="{Binding BrowseFfmpegCommand}" />
+                </Grid>
+                <TextBlock Text="{Binding FfmpegStatus}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                <Button Content="ffmpeg letöltése és telepítése" Style="{StaticResource GhostButtonStyle}"
+                        HorizontalAlignment="Left" Margin="0,8,0,0"
+                        Visibility="{Binding IsFfmpegMissing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}"
+                        Command="{Binding InstallFfmpegCommand}" />
+                <TextBlock Text="A felvétel az elsődleges képernyőt rögzíti a futás elejétől a végéig, a fájl neve a teszt neve és az időbélyeg."
+                           Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+
                 <TextBlock Text="Ellenőrző alapképek" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,6" />
                 <Button Content="Alapkép-kezelő megnyitása" Style="{StaticResource GhostButtonStyle}"
                         HorizontalAlignment="Left"

@@ -27,7 +27,7 @@ public sealed partial class TestVariableItem : ObservableObject
     private static readonly HashSet<string> DerivedNames = new()
     {
         nameof(Token), nameof(Preview), nameof(IsNameInvalid),
-        nameof(IsCounter), nameof(IsDateTime), nameof(IsRandom), nameof(IsFixed), nameof(HasPrefixSuffix)
+        nameof(IsCounter), nameof(IsDateTime), nameof(IsRandom), nameof(IsFixed), nameof(HasPrefixSuffix), nameof(IsSecretFixed), nameof(IsPlainFixed), nameof(ShowUnreadable)
     };
 
     [ObservableProperty] private string _name = "";
@@ -39,18 +39,23 @@ public sealed partial class TestVariableItem : ObservableObject
     [ObservableProperty] private string? _format;
     [ObservableProperty] private int _length = 6;
     [ObservableProperty] private string? _fixedValue;
+    [ObservableProperty] private bool _isSecret;
+    [ObservableProperty] private bool _secretUnreadable;
 
     /// <summary>A lépésekbe beírandó helyőrző, pl. {{cikkszam}}.</summary>
     public string Token => string.IsNullOrWhiteSpace(Name) ? "" : "{{" + Name.Trim() + "}}";
 
     /// <summary>Mintaérték: mit adna a változó, ha most futna a teszt.</summary>
-    public string Preview => IsNameInvalid ? "" : "Következő érték: " + TemplateRun.Preview(ToModel());
+    public string Preview => IsNameInvalid ? "" : IsSecretFixed ? "Titkos érték: a riportban és a naplóban *** jelenik meg." : "Következő érték: " + TemplateRun.Preview(ToModel());
 
     public bool IsNameInvalid => !TemplateRun.IsValidName(Name);
     public bool IsCounter => Type == TestVariableType.Counter;
     public bool IsDateTime => Type == TestVariableType.DateTime;
     public bool IsRandom => Type is TestVariableType.Random or TestVariableType.RandomNumber;
     public bool IsFixed => Type == TestVariableType.Fixed;
+    public bool IsSecretFixed => IsFixed && IsSecret;
+    public bool IsPlainFixed => IsFixed && !IsSecret;
+    public bool ShowUnreadable => IsSecretFixed && SecretUnreadable;
     public bool HasPrefixSuffix => Type != TestVariableType.Fixed;
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -75,7 +80,8 @@ public sealed partial class TestVariableItem : ObservableObject
         Padding = Padding,
         Format = string.IsNullOrWhiteSpace(Format) ? null : Format.Trim(),
         Length = Length,
-        FixedValue = FixedValue
+        FixedValue = FixedValue,
+        IsSecret = IsFixed && IsSecret
     };
 
     public static TestVariableItem FromModel(TestVariable v) => new()
@@ -88,7 +94,9 @@ public sealed partial class TestVariableItem : ObservableObject
         Padding = v.Padding,
         Format = v.Format,
         Length = v.Length,
-        FixedValue = v.FixedValue
+        FixedValue = v.FixedValue,
+        IsSecret = v.IsSecret,
+        SecretUnreadable = v.SecretUnreadable
     };
 }
 

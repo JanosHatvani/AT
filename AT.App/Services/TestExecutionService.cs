@@ -82,6 +82,13 @@ public sealed class TestExecutionService : ITestExecutionService
         // Ha a futás nem fejeződik be rendesen (driver-indítási hiba, végtelen ciklus), az is
         // hibásnak számít — enélkül egy el sem indult teszt "sikeresként" mehetne ki emailben.
         string? abortReason = null;
+        TemplateRun? runTemplate = null;
+
+        // Videófelvétel (ha a Beállításokban be van kapcsolva).
+        var videoRecorder = new VideoRecorder();
+        var videoStartError = videoRecorder.TryStart(_settingsService.Current, testName);
+        if (videoStartError is not null)
+            _notificationService.Show(videoStartError, NotificationType.Warning);
 
         try
         {
@@ -92,6 +99,7 @@ public sealed class TestExecutionService : ITestExecutionService
             // működnek. A teszt-szintű változók (számláló stb.) az ütemezett feladatban nincsenek
             // eltárolva, ezért azok nyers szövegként maradnának — erre figyelmeztetünk.
             var template = templateOverride ?? new TemplateRun(Array.Empty<TestVariable>());
+            runTemplate = template;
             var unresolvedVariables = templateOverride is null
                 ? TemplateRun.FindUnknownVariables(steps, Array.Empty<TestVariable>())
                 : Array.Empty<string>();
@@ -153,7 +161,7 @@ public sealed class TestExecutionService : ITestExecutionService
                 else
                 {
                     state.Status = TestStatus.Failed;
-                    state.Message = outcome.ErrorMessage;
+                    state.Message = template.Mask(outcome.ErrorMessage);
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: true);
                 }
 
@@ -181,9 +189,14 @@ public sealed class TestExecutionService : ITestExecutionService
         }
         catch (Exception ex)
         {
-            abortReason = ex.Message;
+            abortReason = runTemplate?.Mask(ex.Message) ?? ex.Message;
             _notificationService.Show($"Ütemezett futtatás indítása sikertelen ({testName}): {ex.Message}", NotificationType.Error);
         }
+
+        var videoFile = await videoRecorder.StopAsync();
+        videoRecorder.Dispose();
+        if (videoFile is not null)
+            _notificationService.Show($"Videófelvétel mentve ({testName}): {videoFile}", NotificationType.Info);
 
         var finishedAt = DateTime.Now;
         progress.Finish(abortReason is not null || results.Any(r => r.Status == TestStatus.Failed));
