@@ -47,6 +47,10 @@ public sealed class TestRunRecord
     /// képernyőkép sem (pl. ScreenshotCaptureMode.Never volt beállítva).
     /// </summary>
     public string? ScreenshotFolderPath { get; init; }
+
+    /// <summary>A futásról készült videófelvétel teljes elérési útja (ha készült és megmaradt). Régebbi
+    /// history-JSON-ok deszerializáláskor null-t kapnak.</summary>
+    public string? VideoPath { get; init; }
 }
 
 /// <summary>Egy lépés eredménye egy TestRunRecord-on belül.</summary>

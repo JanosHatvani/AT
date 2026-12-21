@@ -32,6 +32,10 @@ public sealed class VideoRecorder : IDisposable
         if (File.Exists(local))
             return local;
 
+        // Az alkalmazásból letöltött/telepített példány (%AppData%\AT\tools).
+        if (File.Exists(FfmpegInstaller.InstalledPath))
+            return FfmpegInstaller.InstalledPath;
+
         var tools = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
         if (File.Exists(tools))
             return tools;
@@ -67,7 +71,10 @@ public sealed class VideoRecorder : IDisposable
     /// </summary>
     public string? TryStart(AppSettings settings, string testName)
     {
-        if (!settings.RecordVideo)
+        // Minden futás elején kitakarítjuk a lejárt videókat (a felvétel kikapcsolt állapotában is).
+        CleanupOld(settings);
+
+        if (settings.VideoMode == VideoRecordMode.Never)
             return null;
 
         try
@@ -112,8 +119,59 @@ public sealed class VideoRecorder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Törli az AT Studio által készített, <see cref="AppSettings.VideoRetentionDays"/> napnál régebbi videókat a videómappából.
+    /// Csak a saját elnevezésű fájlokhoz nyúl (…_20261221_183015.mp4), más fájlhoz soha. Visszatérés: a törölt fájlok száma.
+    /// </summary>
+    public static int CleanupOld(AppSettings settings)
+    {
+        if (settings.VideoRetentionDays <= 0)
+            return 0;
+
+        var deleted = 0;
+        try
+        {
+            var folder = string.IsNullOrWhiteSpace(settings.VideoFolderPath)
+                ? Path.Combine(HistoryFolders.DefaultRoot, "Videók")
+                : settings.VideoFolderPath.Trim();
+
+            if (!Directory.Exists(folder))
+                return 0;
+
+            var limit = DateTime.Now.AddDays(-settings.VideoRetentionDays);
+            foreach (var file in Directory.EnumerateFiles(folder, "*.mp4"))
+            {
+                try
+                {
+                    if (!OwnFileName.IsMatch(Path.GetFileName(file)))
+                        continue;
+
+                    if (File.GetLastWriteTime(file) < limit)
+                    {
+                        File.Delete(file);
+                        deleted++;
+                    }
+                }
+                catch
+                {
+                    // zárolt vagy nem törölhető fájl — kihagyjuk, a törlés nem akaszthatja meg a futást
+                }
+            }
+        }
+        catch
+        {
+            // a takarítás sosem buktathatja el a futást
+        }
+
+        return deleted;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OwnFileName =
+        new(@"_\d{8}_\d{6}\.mp4$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
     /// <summary>Leállítja a felvételt (az ffmpeg szabályosan lezárja a fájlt). A kész fájl útját adja vissza, vagy null-t.</summary>
-    public async Task<string?> StopAsync()
+    /// <param name="keep">Hamis esetén a felvétel törlődik (pl. „csak hiba esetén” módban a sikeres futásé).</param>
+    public async Task<string?> StopAsync(bool keep = true)
     {
         var process = _process;
         _process = null;
@@ -138,7 +196,16 @@ public sealed class VideoRecorder : IDisposable
             process.Dispose();
         }
 
-        return FilePath is not null && File.Exists(FilePath) ? FilePath : null;
+        if (FilePath is null || !File.Exists(FilePath))
+            return null;
+
+        if (!keep)
+        {
+            try { File.Delete(FilePath); } catch { /* ha nem törölhető, marad */ }
+            return null;
+        }
+
+        return FilePath;
     }
 
     public void Dispose()

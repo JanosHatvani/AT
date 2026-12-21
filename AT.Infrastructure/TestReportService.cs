@@ -70,7 +70,22 @@ public sealed class TestReportService : ITestReportService
         AppendSummaryItem(sb, "Hibás", record.FailedCount.ToString(), "text-danger");
         AppendSummaryItem(sb, "Kihagyva", record.SkippedCount.ToString(), "text-muted");
         AppendSummaryItem(sb, "Időtartam", FormatDuration(record.TotalDuration));
-        sb.Append("</div>\n</div>\n");
+        sb.Append("</div>\n");
+
+        if (!string.IsNullOrWhiteSpace(record.VideoPath))
+        {
+            string href;
+            try { href = new Uri(record.VideoPath).AbsoluteUri; }
+            catch { href = ""; }
+
+            sb.Append("<div class=\"subtle\" style=\"margin-top:12px\">Videófelvétel: ");
+            sb.Append(href.Length > 0
+                ? $"<a href=\"{Html(href)}\">{Html(record.VideoPath)}</a>"
+                : Html(record.VideoPath));
+            sb.Append("</div>\n");
+        }
+
+        sb.Append("</div>\n");
     }
 
     private static void AppendSummaryItem(StringBuilder sb, string label, string value, string? valueClass = null)

@@ -305,6 +305,9 @@ public sealed class EmailNotificationService : IEmailNotificationService
             $"Összegzés: {record.PassedCount}/{record.TotalSteps} sikeres, {record.FailedCount} hibás, {record.SkippedCount} kihagyva"
         };
 
+        if (!string.IsNullOrWhiteSpace(record.VideoPath))
+            lines.Add($"Videófelvétel: {record.VideoPath}");
+
         if (!string.IsNullOrWhiteSpace(abortReason))
         {
             lines.Add("");

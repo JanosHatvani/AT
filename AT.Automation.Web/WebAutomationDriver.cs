@@ -104,6 +104,9 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         {
             var executableName = Browser == BrowserType.Edge ? "msedge" : "chrome";
 
+            // Még a böngésző elindítása ELŐTT: ha a böngésző vagy a meghajtója hiányzik, érthető hibával megállunk.
+            BrowserDrivers.RequireDriverDirectory(Browser);
+
             // FONTOS: ezt a MI KAPCSOLÁSUNK ELŐTT kell megnézni — ha itt már fut valami,
             // az egy MÁR KORÁBBAN, nem általunk indított böngésző (pl. a felhasználó saját,
             // parancsikonnal debug-módra állított Chrome-ja), amit soha nem szabad
@@ -129,14 +132,14 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 // A HideCommandPromptWindow enélkül egy látható konzolablakot nyitna a
                 // helyi msedgedriver.exe-nek — ez a maga a driver "közvetítő" folyamata,
                 // nem a böngésző, a felhasználónak semmi dolga vele.
-                var service = EdgeDriverService.CreateDefaultService();
+                var service = EdgeDriverService.CreateDefaultService(BrowserDrivers.RequireDriverDirectory(BrowserType.Edge));
                 service.HideCommandPromptWindow = true;
                 _driver = new EdgeDriver(service, options);
             }
             else
             {
                 var options = new ChromeOptions { DebuggerAddress = $"127.0.0.1:{ChromiumDebugPort}" };
-                var service = ChromeDriverService.CreateDefaultService();
+                var service = ChromeDriverService.CreateDefaultService(BrowserDrivers.RequireDriverDirectory(BrowserType.Chrome));
                 service.HideCommandPromptWindow = true;
                 _driver = new ChromeDriver(service, options);
             }
@@ -308,7 +311,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         }
         else
             options.AddArgument("--start-maximized");
-        var service = ChromeDriverService.CreateDefaultService();
+        var service = ChromeDriverService.CreateDefaultService(BrowserDrivers.RequireDriverDirectory(BrowserType.Chrome));
         service.HideCommandPromptWindow = true;
         return new ChromeDriver(service, options);
     }
@@ -324,7 +327,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         }
         else
             options.AddArgument("--start-maximized");
-        var service = FirefoxDriverService.CreateDefaultService();
+        var service = FirefoxDriverService.CreateDefaultService(BrowserDrivers.RequireDriverDirectory(BrowserType.Firefox));
         service.HideCommandPromptWindow = true;
         var driver = new FirefoxDriver(service, options);
         if (!headless)
@@ -340,7 +343,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             options.AddArgument("--headless=new");
             options.AddArgument("--window-size=1920,1080");
         }
-        var service = EdgeDriverService.CreateDefaultService();
+        var service = EdgeDriverService.CreateDefaultService(BrowserDrivers.RequireDriverDirectory(BrowserType.Edge));
         service.HideCommandPromptWindow = true;
         var driver = new EdgeDriver(service, options);
         if (!headless)
@@ -656,7 +659,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 AssertionEngine.Poll(timeout, () =>
                 {
                     var el = ProbeNow();
-                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, step.Value, out captured);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, a => el.GetAttribute(a), step.Value, out captured);
                 });
                 step.CapturedValue = captured;
                 break;

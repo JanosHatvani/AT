@@ -94,6 +94,18 @@ public sealed class TemplateRun
             SetRuntimeValue(name, resolvedStep.CapturedValue);
     }
 
+    /// <summary>Az "Érték mentése változóba" lépés eredménye a lépés üzenetéhez: "dokszam = BT-00123" (titkos érték maszkolva). Más lépésnél null.</summary>
+    public string? DescribeCapture(TestStep step)
+    {
+        if (step.Action != AT.Core.Assertions.CaptureEngine.ActionName)
+            return null;
+
+        var name = AT.Core.Assertions.CaptureEngine.ParseName(step.Value);
+        return !string.IsNullOrEmpty(name) && _runtime.TryGetValue(name, out var value)
+            ? $"{name} = {Mask(value)}"
+            : null;
+    }
+
     /// <summary>A titkos változók értékeit "***"-ra cseréli a szövegben (hibaüzenet, napló, riport).</summary>
     public string? Mask(string? text)
     {

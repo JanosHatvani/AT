@@ -347,11 +347,22 @@ A titkosított érték csak ugyanazzal a Windows-felhasználóval, ugyanazon a g
 
 ### 11.4. Érték mentése változóba futás közben
 
-Az **Érték mentése változóba** (StoreText) lépés kiolvassa egy elem szövegét, és egy változóba teszi, amit a következő lépések `{{név}}` alakban használhatnak. Hasznos például, ha a rendszer generál azonosítót (dokumentumszámot), és azt később keresni, ellenőrizni kell.
+Az **Érték mentése változóba** (StoreText) lépés kiolvas egy értéket egy elemből, és egy változóba teszi, amit a következő lépések `{{név}}` alakban használhatnak. Hasznos például, ha a rendszer generál azonosítót (dokumentumszámot), és azt később keresni, ellenőrizni kell.
 
-- **Lokátor:** az az elem, amelyből a szöveg kiolvasódik.
-- **Érték:** `valtozonev` – az elem teljes szövege kerül a változóba; vagy `valtozonev;regex` – a reguláris kifejezés első találata (ha van csoport, az első csoport). Példa: `dokszam;BT-\d+`.
+- **Lokátor:** az az elem, amelyből az érték kiolvasódik.
+- **Érték:** a változó neve, kiegészítésekkel:
+
+| Írásmód | Mit ment |
+|---|---|
+| `dokszam` | az elem teljes szövege |
+| `link@href` | az elem `href` attribútuma (Web/Mobil: bármely attribútum; Desktop: pl. `Name`, `AutomationId`, `ClassName`, `Value`) |
+| `ar#3` | az elem szövegének 3. sora vagy cellája (a határ sortörés vagy tabulátor), például egymás alatti `div` / `li` elemekből álló sornál. Web `<tr>` elemnél a cellákat szóköz választja el, ott közvetlenül a cellát add meg lokátorként (pl. `//tr[1]/td[3]`), vagy használj regexet |
+| `dokszam;BT-\d+` | a reguláris kifejezés első találata (ha van csoport, az első csoport) |
+
+Az írásmódok kombinálhatók ebben a sorrendben: `valtozo@attributum#2;regex`.
+
 - A változót nem kell előre felvenni a Változók panelen. A lépés a timeouton belül újrapróbálja a kiolvasást, ha az elem még üres vagy nem található.
+- A lépés eredményénél látszik a mentett érték, például `dokszam = BT-00123`, így hibakeresésnél azonnal ellenőrizhető. Titkos változó értéke itt is `***`.
 - Az érték csak az adott futás alatt él, a fájlba nem íródik vissza.
 
 ## 12. Makrók
@@ -518,10 +529,19 @@ A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az eg
 
 > A hibás futásról küldött e-mailben a hibás lépések képernyőképei is megjelennek, de csak akkor, ha a mód nem „Soha".
 
-**Videófelvétel:** a **Videófelvétel készítése futás közben** jelölőnégyzettel kapcsolható be (alapból ki van kapcsolva). Bekapcsolva minden futásról (Web, Desktop, Mobil, ütemezett) videó készül az elsődleges képernyőről, `teszt-neve_időbélyeg.mp4` néven.
+**Videófelvétel:** az elsődleges képernyőről készül, `teszt-neve_időbélyeg.mp4` néven, Web, Desktop, Mobil és ütemezett futásnál is. Három mód közül választhatsz:
 
-- **Videómappa:** a felvételek helye (Tallózás / Megnyitás). Üresen a Dokumentumok\AT Studio\Videók mappa; alatta a „Használt mappa" sor mutatja a tényleges helyet.
-- **ffmpeg:** a felvételt az ffmpeg készíti. A jelölőnégyzet bekapcsolásakor a program ellenőrzi, hogy megvan-e; ha nincs, felajánlja a **letöltést és telepítést** (kb. 100 MB, admin jog nem kell, haladásjelzős ablakban). A telepítés a `%AppData%\AT\tools` mappába történik, külön beállítás nem kell. Ha nem szeretnéd letölteni, nemleges válasznál a jelölés visszaáll. Saját ffmpeg.exe is megadható az **ffmpeg.exe útvonala** mezőben; üresen a program ezt keresi: telepített példány, az alkalmazás mellett (vagy `tools` mappájában), majd a PATH. Ha futáskor mégsem található, a futás felvétel nélkül, figyelmeztetéssel megy tovább.
+- **Soha** (alapértelmezett): nem készül videó.
+- **Csak hiba esetén:** minden futás közben készül felvétel, de a sikeres futás videója a végén törlődik, csak a hibás futásé marad meg.
+- **Mindig:** minden futás videója megmarad.
+
+Beállítások:
+
+- **Videómappa:** a felvételek helye (Tallózás / Megnyitás). Üresen a Dokumentumok\AT Studio\Videók mappa; a „Használt mappa” sor mutatja a tényleges helyet.
+- **Ennyi napnál régebbi videók törlése:** az ennél régebbi videókat a program minden futás elején automatikusan törli (alapérték 30 nap, **0 = soha nem töröl**). A **Régi videók törlése most** gombbal azonnal is lefuttatható. Csak az AT Studio által készített, `…_ÉÉÉÉHHNN_ÓÓPPMM.mp4` nevű fájlokat törli a videómappából, más fájlhoz nem nyúl.
+- **ffmpeg:** a felvételt az ffmpeg készíti. A mód Soha-tól eltérőre állításakor a program ellenőrzi, hogy megvan-e; ha nincs, felajánlja a **letöltést és telepítést** (kb. 200 MB, admin jog nem kell). A telepítés a `%AppData%\AT\tools` mappába történik, és az útvonal automatikusan bekerül az **ffmpeg.exe útvonala** mezőbe. Saját ffmpeg.exe is megadható; üresen a program ezt keresi: telepített példány, az alkalmazás mellett (vagy `tools` mappájában), majd a PATH. Ha futáskor mégsem található, a futás felvétel nélkül, figyelmeztetéssel megy tovább.
+
+A megmaradt videó elérési útja bekerül az előzményekbe, a HTML riportba (kattintható hivatkozásként) és a riport-e-mailbe (a mappa útvonalaként, a fájl nem csatolódik).
 
 ### 18.6. Ellenőrző alapképek
 
@@ -548,6 +568,17 @@ Jelölőnégyzet a kis futásablak be- és kikapcsolásához (lásd a Futás kö
 ### 18.10. Megjelenés
 
 **Sötét téma** kapcsoló (azonnali hatás).
+
+### 18.11. Böngészők és meghajtók
+
+A Web teszteléshez a böngészőn (Chrome, Edge, Firefox) kívül a hozzá illő **meghajtó** is kell (chromedriver, msedgedriver, geckodriver). A **Böngészők és meghajtók** rész böngészőnként mutatja:
+
+- a böngésző állapotát és verzióját (telepítve van-e),
+- a meghajtó állapotát: **telepítve**, **nincs telepítve** vagy **a verzió eltér** a böngészőétől.
+
+Ha valami hiányzik, a gomb a böngészőhöz illő meghajtót letölti és telepíti a `%AppData%\AT\drivers` mappába (haladásjelzős ablakban, admin jog nélkül). Chrome és Edge esetén a meghajtó főverziójának egyeznie kell a böngészőével, ezért böngészőfrissítés után a **Meghajtó frissítése** gombbal érdemes frissíteni. Az **Állapot frissítése** gomb újra lekérdezi az állapotot.
+
+Ha egy teszt olyan böngészőt indítana, amelynél a böngésző vagy a meghajtó hiányzik (vagy nem illik össze), a futás hibaüzenettel áll meg, ami megmondja a teendőt, és a Beállításokra utal. Magát a böngészőt az AT Studio nem telepíti, azt a gyártó oldaláról kell telepíteni. A meghajtó kézzel is elhelyezhető: az `AT.App.exe` mellé vagy a PATH-ba tett `chromedriver.exe` / `msedgedriver.exe` / `geckodriver.exe` is megtalálható (a telepített példány az elsőbbségű).
 
 ## 19. E-mail értesítés (Gmail példa)
 

@@ -72,7 +72,31 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // Videófelvétel futás közben (ffmpeg)
     [ObservableProperty]
-    private bool recordVideo;
+    private VideoRecordMode videoMode = VideoRecordMode.Never;
+
+    [ObservableProperty]
+    private int videoRetentionDays = 30;
+
+    public bool IsVideoNever
+    {
+        get => VideoMode == VideoRecordMode.Never;
+        set { if (value) VideoMode = VideoRecordMode.Never; }
+    }
+
+    public bool IsVideoOnErrorOnly
+    {
+        get => VideoMode == VideoRecordMode.OnErrorOnly;
+        set { if (value) VideoMode = VideoRecordMode.OnErrorOnly; }
+    }
+
+    public bool IsVideoAlways
+    {
+        get => VideoMode == VideoRecordMode.Always;
+        set { if (value) VideoMode = VideoRecordMode.Always; }
+    }
+
+    /// <summary>A videó-részletek (mappa, ffmpeg) csak akkor szerkeszthetők, ha készül videó.</summary>
+    public bool IsVideoEnabled => VideoMode != VideoRecordMode.Never;
 
     [ObservableProperty]
     private string? videoFolderPath;
@@ -90,7 +114,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string FfmpegStatus
         => VideoRecorder.FindFfmpeg(FfmpegPath) is { } p ? "ffmpeg megtalálva: " + p : "Az ffmpeg.exe nem található — add meg az útvonalát, vagy tedd az alkalmazás mellé.";
 
-    partial void OnFfmpegPathChanged(string? value) => OnPropertyChanged(nameof(FfmpegStatus));
+    partial void OnFfmpegPathChanged(string? value)
+    {
+        OnPropertyChanged(nameof(FfmpegStatus));
+        OnPropertyChanged(nameof(IsFfmpegMissing));
+    }
 
     public bool IsFfmpegMissing => VideoRecorder.FindFfmpeg(FfmpegPath) is null;
 
@@ -98,37 +126,96 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// A videófelvétel bekapcsolásakor ellenőrzi, hogy van-e ffmpeg. Ha nincs, felajánlja a letöltést és telepítést;
     /// ha a felhasználó nemet mond vagy a telepítés nem sikerül, a jelölés visszaáll.
     /// </summary>
-    partial void OnRecordVideoChanged(bool value)
+    partial void OnVideoModeChanged(VideoRecordMode value)
     {
-        if (_isLoadingSettings || !value || !IsFfmpegMissing)
+        OnPropertyChanged(nameof(IsVideoNever));
+        OnPropertyChanged(nameof(IsVideoOnErrorOnly));
+        OnPropertyChanged(nameof(IsVideoAlways));
+        OnPropertyChanged(nameof(IsVideoEnabled));
+
+        if (_isLoadingSettings || value == VideoRecordMode.Never || !IsFfmpegMissing)
             return;
 
-        var answer = System.Windows.MessageBox.Show(
-            "A videófelvételhez az ffmpeg program szükséges, ami még nincs telepítve.\n\n" +
-            "Letöltöd és telepíted most? (kb. 100 MB, admin jog nem kell)",
-            "Videófelvétel", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+        // Megerősítő ablak (az Android SDK telepítőjével azonos megjelenés); nem / sikertelen telepítés esetén a mód visszaáll.
+        if (!RunFfmpegInstall(askFirst: true))
+            VideoMode = VideoRecordMode.Never;
+    }
 
-        if (answer != System.Windows.MessageBoxResult.Yes)
+    [RelayCommand]
+    private void DeleteOldVideosNow()
+    {
+        var settings = new AppSettings
         {
-            RecordVideo = false;
+            VideoFolderPath = NullIfEmpty(VideoFolderPath),
+            VideoRetentionDays = VideoRetentionDays
+        };
+
+        if (VideoRetentionDays <= 0)
+        {
+            _notificationService.Show("A „napnál régebbi videók törlése” mező 0, ezért nem törlök semmit. Adj meg egy napszámot.", NotificationType.Warning);
             return;
         }
 
-        if (!RunFfmpegInstall())
-            RecordVideo = false;
+        var count = VideoRecorder.CleanupOld(settings);
+        _notificationService.Show(
+            count > 0 ? $"{count} régi videó törölve." : "Nincs törlendő, régi videó.",
+            count > 0 ? NotificationType.Success : NotificationType.Info);
     }
 
-    private bool RunFfmpegInstall()
+    private bool RunFfmpegInstall(bool askFirst)
     {
-        var window = new AT.App.Views.FfmpegInstallWindow { Owner = System.Windows.Application.Current?.MainWindow };
+        var window = new AT.App.Views.FfmpegInstallWindow(askFirst) { Owner = System.Windows.Application.Current?.MainWindow };
         var ok = window.ShowDialog() == true;
+
+        if (ok && !string.IsNullOrEmpty(window.InstalledPath))
+            FfmpegPath = window.InstalledPath;   // a telepített ffmpeg útvonala automatikusan bekerül a mezőbe
+
         OnPropertyChanged(nameof(FfmpegStatus));
         OnPropertyChanged(nameof(IsFfmpegMissing));
         return ok;
     }
 
     [RelayCommand]
-    private void InstallFfmpeg() => RunFfmpegInstall();
+    private void InstallFfmpeg() => RunFfmpegInstall(askFirst: false);
+
+    // ---------- Böngészők és meghajtók ----------
+
+    public ObservableCollection<BrowserSetupItem> BrowserSetups { get; } = new();
+
+    private async Task RefreshBrowsersAsync()
+    {
+        var statuses = await Task.Run(() => new[]
+        {
+            AT.Automation.Web.BrowserType.Chrome,
+            AT.Automation.Web.BrowserType.Edge,
+            AT.Automation.Web.BrowserType.Firefox
+        }.Select(AT.Automation.Web.BrowserDrivers.GetStatus).ToList());
+
+        BrowserSetups.Clear();
+        foreach (var status in statuses)
+            BrowserSetups.Add(new BrowserSetupItem(status));
+    }
+
+    [RelayCommand]
+    private async Task RefreshBrowserSetups() => await RefreshBrowsersAsync();
+
+    [RelayCommand]
+    private async Task InstallDriver(AT.Automation.Web.BrowserType browser)
+    {
+        var name = AT.Automation.Web.BrowserDrivers.DisplayName(browser);
+        var window = new AT.App.Views.ToolInstallWindow(
+            title: $"{name} meghajtó telepítése",
+            heading: $"A(z) {name} meghajtójának letöltése és telepítése",
+            description: $"A Web teszteléshez a(z) {name} böngészőhöz illő meghajtó kell. Letöltjük és telepítjük a saját mappádba, admin jog nélkül.",
+            install: (progress, status, ct) => AT.Automation.Web.BrowserDrivers.InstallAsync(browser, progress, status, ct),
+            askFirst: false)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+
+        window.ShowDialog();
+        await RefreshBrowsersAsync();
+    }
 
     [RelayCommand]
     private void BrowseVideoFolder()
@@ -356,6 +443,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         HistoryFolders.EnsureMigrated(_settingsService);
 
         LoadFromSettings();
+        _ = RefreshBrowsersAsync();
         LoadCategories();
     }
 
@@ -448,8 +536,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = s.DefaultDesktopAppPath;
         ScreenshotCaptureMode = s.ScreenshotCaptureMode;
         ScreenshotFolderPath = s.ScreenshotFolderPath;
-        RecordVideo = s.RecordVideo;
+        // Betöltéskor ne ugorjon fel az ffmpeg-telepítő ablak: csak a felhasználó általi bepipáláskor kell.
+        var wasLoading = _isLoadingSettings;
+        _isLoadingSettings = true;
+        try { VideoMode = s.VideoMode; }
+        finally { _isLoadingSettings = wasLoading; }
         VideoFolderPath = s.VideoFolderPath;
+        VideoRetentionDays = s.VideoRetentionDays;
         FfmpegPath = s.FfmpegPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
         MacrosFolderPath = s.MacrosFolderPath;
@@ -599,7 +692,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.DefaultDesktopAppPath = NullIfEmpty(DefaultDesktopAppPath);
         s.ScreenshotCaptureMode = ScreenshotCaptureMode;
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
-        s.RecordVideo = RecordVideo;
+        s.VideoMode = VideoMode;
+        s.VideoRetentionDays = Math.Max(0, VideoRetentionDays);
         s.VideoFolderPath = NullIfEmpty(VideoFolderPath);
         s.FfmpegPath = NullIfEmpty(FfmpegPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
@@ -663,7 +757,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         DefaultDesktopAppPath = null;
         ScreenshotCaptureMode = ScreenshotCaptureMode.Never;
         ScreenshotFolderPath = null;
-        RecordVideo = false;
+        VideoMode = VideoRecordMode.Never;
+        VideoRetentionDays = 30;
         VideoFolderPath = null;
         FfmpegPath = null;
         SavedTestsFolderPath = null;

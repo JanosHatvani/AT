@@ -156,6 +156,7 @@ public sealed class TestExecutionService : ITestExecutionService
                 if (wasSuccess)
                 {
                     state.Status = TestStatus.Passed;
+                    state.Message = template.DescribeCapture(state.Step) ?? state.Message;   // "dokszam = BT-00123"
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: false);
                 }
                 else
@@ -193,7 +194,9 @@ public sealed class TestExecutionService : ITestExecutionService
             _notificationService.Show($"Ütemezett futtatás indítása sikertelen ({testName}): {ex.Message}", NotificationType.Error);
         }
 
-        var videoFile = await videoRecorder.StopAsync();
+        var runFailed = abortReason is not null || results.Any(r => r.Status == TestStatus.Failed);
+        var keepVideo = _settingsService.Current.VideoMode == VideoRecordMode.Always || runFailed;
+        var videoFile = await videoRecorder.StopAsync(keepVideo);
         videoRecorder.Dispose();
         if (videoFile is not null)
             _notificationService.Show($"Videófelvétel mentve ({testName}): {videoFile}", NotificationType.Info);
@@ -213,6 +216,7 @@ public sealed class TestExecutionService : ITestExecutionService
             FailedCount = results.Count(s => s.Status == TestStatus.Failed),
             SkippedCount = results.Count(s => s.Status == TestStatus.Skipped),
             ScreenshotFolderPath = screenshotFolder,
+            VideoPath = videoFile,
             StepResults = results.Select(s => new TestStepResult
             {
                 StepName = s.Step.Name,

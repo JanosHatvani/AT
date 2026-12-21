@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using AT.Core.Models;
 
 namespace AT.Infrastructure;
@@ -6,6 +7,19 @@ public enum ScreenshotCaptureMode
 {
     Never,
     OnErrorOnly,
+    Always
+}
+
+/// <summary>Mikor készüljön (és maradjon meg) videófelvétel a futásról.</summary>
+public enum VideoRecordMode
+{
+    /// <summary>Soha.</summary>
+    Never,
+
+    /// <summary>Mindig készül, de csak a hibás futás videója marad meg.</summary>
+    OnErrorOnly,
+
+    /// <summary>Minden futásról készül és megmarad.</summary>
     Always
 }
 
@@ -98,8 +112,15 @@ public sealed class AppSettings
 
     // ---------- Videófelvétel ----------
 
-    /// <summary>Futás közben videófelvétel készül a képernyőről (alapból kikapcsolva).</summary>
-    public bool RecordVideo { get; set; }
+    /// <summary>Mikor készüljön videófelvétel futás közben (alapból soha).</summary>
+    public VideoRecordMode VideoMode { get; set; } = VideoRecordMode.Never;
+
+    /// <summary>Ennyi napnál régebbi videókat (az AT Studio által készítetteket) törli a program. 0 = soha nem töröl.</summary>
+    public int VideoRetentionDays { get; set; } = 30;
+
+    /// <summary>Régi, kapcsolós beállítás (csak a korábbi settings.json átvételére szolgál; betöltés után a VideoMode váltja).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? RecordVideo { get; set; }
 
     /// <summary>Ebbe a mappába kerülnek a felvételek. Üres: Dokumentumok\AT Studio\Videók.</summary>
     public string? VideoFolderPath { get; set; }

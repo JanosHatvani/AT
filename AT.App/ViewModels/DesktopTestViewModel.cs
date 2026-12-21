@@ -29,6 +29,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
     // A folyamatban lévő (vagy legutóbb befejezett) futtatás képernyőkép-mappája — null, ha ehhez a futtatáshoz nem készül kép.
     private string? _currentRunScreenshotFolder;
+    private string? _lastVideoPath;
     private AT.App.Services.RunProgressHandle? _progress;
 
     // A legutóbbi futtatás összegzése — a "Riport exportálása" gomb ezt írja ki HTML-be.
@@ -1059,6 +1060,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
                         row.Status = TestStatus.Passed;
+                        row.Message = template.DescribeCapture(row.Step) ?? row.Message;   // "dokszam = BT-00123"
                         await CaptureScreenshotIfNeededAsync(row, isFailure: false);
                         _progress?.StepFinished(true);
                         wasSuccess = true;
@@ -1142,7 +1144,10 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
             _schedulerService.SetModuleBusy(AutomationTarget.Desktop, false);
 
-            var videoFile = await videoRecorder.StopAsync();
+            var runFailed = Steps.Any(s => s.Status == TestStatus.Failed);
+            var keepVideo = _settingsService.Current.VideoMode == AT.Infrastructure.VideoRecordMode.Always || runFailed;
+            var videoFile = await videoRecorder.StopAsync(keepVideo);
+            _lastVideoPath = videoFile;
             if (videoFile is not null)
                 _notificationService.Show($"Videófelvétel mentve: {videoFile}", NotificationType.Info);
             videoRecorder.Dispose();
@@ -1185,6 +1190,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             FailedCount = Steps.Count(s => s.Status == TestStatus.Failed),
             SkippedCount = Steps.Count(s => s.Status == TestStatus.Skipped),
             ScreenshotFolderPath = _currentRunScreenshotFolder,
+            VideoPath = _lastVideoPath,
             StepResults = Steps.Select(s => new TestStepResult
             {
                 StepName = s.Step.Name,

@@ -1164,7 +1164,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 AssertionEngine.Poll(timeout, () =>
                 {
                     var el = ProbeNow();
-                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, step.Value, out captured);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(el.Text, a => el.GetAttribute(a), step.Value, out captured);
                 });
                 step.CapturedValue = captured;
                 return null;

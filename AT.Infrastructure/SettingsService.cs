@@ -40,6 +40,11 @@ public sealed class SettingsService : ISettingsService
             // A régi, titkosítatlan értékek is betölthetők, a következő mentéskor védetté válnak.
             Current.SmtpPassword = SecretProtector.Unprotect(Current.SmtpPassword);
             Current.PhoneUnlockPin = SecretProtector.Unprotect(Current.PhoneUnlockPin);
+
+            // A korábbi "videófelvétel be/ki" kapcsoló átvétele az új módválasztóba.
+            if (Current.RecordVideo == true && Current.VideoMode == VideoRecordMode.Never)
+                Current.VideoMode = VideoRecordMode.Always;
+            Current.RecordVideo = null;
         }
         catch
         {

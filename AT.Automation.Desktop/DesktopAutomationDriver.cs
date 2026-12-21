@@ -1012,7 +1012,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 AssertionEngine.Poll(timeout, () =>
                 {
                     var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
-                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementText(el), step.Value, out captured);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementText(el), a => GetPropertyValue(el, a), step.Value, out captured);
                 });
                 step.CapturedValue = captured;
                 return null;
