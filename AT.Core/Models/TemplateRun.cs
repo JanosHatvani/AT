@@ -280,7 +280,41 @@ public sealed class TemplateRun
         var current = v.NextValue;
         _counterNext[v.Name.Trim()] = current + 1;
         var text = current.ToString(CultureInfo.InvariantCulture);
+
+        // Minta (pl. "########-4-02"): a '#' jelek a számláló számjegyei (jobbról töltődnek, bevezető nullákkal),
+        // minden más karakter változatlanul kerül be. Ha a szám hosszabb, a felesleg a minta elejére kerül.
+        if (!string.IsNullOrWhiteSpace(v.Format) && v.Format.Contains('#'))
+            return ApplyCounterPattern(v.Format.Trim(), text);
+
         return v.Padding > 0 ? text.PadLeft(Math.Min(v.Padding, 40), '0') : text;
+    }
+
+    private static string ApplyCounterPattern(string pattern, string digits)
+    {
+        var slots = pattern.Count(ch => ch == '#');
+        var extra = digits.Length > slots ? digits.Substring(0, digits.Length - slots) : "";
+        var padded = digits.Length > slots ? digits.Substring(digits.Length - slots) : digits.PadLeft(slots, '0');
+
+        var sb = new System.Text.StringBuilder();
+        var index = 0;
+        var first = true;
+        foreach (var ch in pattern)
+        {
+            if (ch == '#')
+            {
+                if (first)
+                {
+                    sb.Append(extra);
+                    first = false;
+                }
+                sb.Append(padded[index++]);
+            }
+            else
+            {
+                sb.Append(ch);
+            }
+        }
+        return sb.ToString();
     }
 
     private string FormatDate(string? format, string fallback)

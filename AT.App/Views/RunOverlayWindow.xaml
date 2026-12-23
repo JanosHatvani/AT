@@ -81,6 +81,7 @@
                         Command="{Binding TogglePauseCommand}" Margin="0,0,8,0" MinWidth="90" />
                 <Button Content="Leállítás" Style="{StaticResource GhostButtonStyle}"
                         Foreground="{StaticResource Brush.Danger}"
+                        ToolTip="Leállítás — billentyűvel bárhonnan: Ctrl+Alt+F5"
                         Command="{Binding StopCommand}" MinWidth="90" />
             </StackPanel>
 

@@ -227,12 +227,15 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
     {
         try
         {
-            var registryPath = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executableName}.exe";
-            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(registryPath)
-                ?? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(registryPath);
+            if (OperatingSystem.IsWindows())
+            {
+                var registryPath = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{executableName}.exe";
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(registryPath)
+                    ?? Microsoft.Win32.Registry.CurrentUser.OpenSubKey(registryPath);
 
-            if (key?.GetValue(null) as string is { } registryPathValue && File.Exists(registryPathValue))
-                return registryPathValue;
+                if (key?.GetValue(null) as string is { } registryPathValue && File.Exists(registryPathValue))
+                    return registryPathValue;
+            }
         }
         catch
         {
@@ -429,7 +432,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).Click(), cancellationToken);
 
     public Task SendKeysAsync(string locator, LocatorType locatorType, string text, CancellationToken cancellationToken = default)
-        => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).SendKeys(text), cancellationToken);
+        => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).SendKeys(KeyTokens.ToSeleniumKeys(text)), cancellationToken);
 
     public Task<byte[]> GetScreenshotAsync(CancellationToken cancellationToken = default)
         => RunOnDriver(d => ((ITakesScreenshot)d).GetScreenshot().AsByteArray, cancellationToken);
@@ -571,7 +574,7 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
                 break;
 
             case WebStepAction.SendKeys:
-                Interact(webEl => webEl.SendKeys(step.Value ?? string.Empty));
+                Interact(webEl => webEl.SendKeys(KeyTokens.ToSeleniumKeys(step.Value)));
                 break;
 
             case WebStepAction.Clear:
@@ -774,6 +777,115 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             return document.querySelectorAll(sel);
         }) : { count: 0, index: 0 };
 
+
+        // ---------- További jelöltek: csak az kerül be, ami ténylegesen erre az elemre illeszkedik ----------
+        var extras = [];
+        var seen = {};
+        var tag = el.tagName.toLowerCase();
+        function cssInfo(sel) {
+            try {
+                var a = Array.prototype.slice.call(document.querySelectorAll(sel));
+                var i = a.indexOf(el);
+                return { count: a.length, index: i < 0 ? 0 : i + 1 };
+            } catch (e) { return null; }
+        }
+        function xpInfo(xp) {
+            try {
+                var r = document.evaluate(xp, document, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+                var idx = 0;
+                for (var i = 0; i < r.snapshotLength; i++) { if (r.snapshotItem(i) === el) { idx = i + 1; break; } }
+                return { count: r.snapshotLength, index: idx };
+            } catch (e) { return null; }
+        }
+        function add(type, label, value, info) {
+            if (!value || !info || info.count === 0 || info.index === 0) return;
+            var key = type + '|' + value;
+            if (seen[key]) return;
+            seen[key] = true;
+            if (extras.length >= 14) return;
+            extras.push({ type: type, label: label, value: value, matchIndex: info.index, matchCount: info.count });
+        }
+        function cssStr(s) { return '""' + String(s).replace(/\\/g, '\\\\').replace(/""/g, '\\""') + '""'; }
+        function xpStr(s) {
+            s = String(s);
+            if (s.indexOf('""') < 0) return '""' + s + '""';
+            if (s.indexOf(""'"") < 0) return ""'"" + s + ""'"";
+            return 'concat(""' + s.split('""').join('"", \'""\', ""') + '"")';
+        }
+        function cssEsc(s) { return (window.CSS && CSS.escape) ? CSS.escape(s) : s.replace(/([^\w-])/g, '\\$1'); }
+
+        // 1) Tesztelésre szánt attribútumok (a legstabilabbak)
+        ['data-testid', 'data-test', 'data-test-id', 'data-cy', 'data-qa', 'data-automation-id', 'data-automationid', 'data-id'].forEach(function(a) {
+            var v = el.getAttribute(a);
+            if (v) { var sel = '[' + a + '=' + cssStr(v) + ']'; add('CssSelector', 'CSS (' + a + ')', sel, cssInfo(sel)); }
+        });
+
+        // 2) Kisegítő / leíró attribútumok
+        ['aria-label', 'placeholder', 'title', 'alt'].forEach(function(a) {
+            var v = el.getAttribute(a);
+            if (v) { var sel = tag + '[' + a + '=' + cssStr(v) + ']'; add('CssSelector', 'CSS (' + a + ')', sel, cssInfo(sel)); }
+        });
+
+        // 3) tag + type + name, tag + name
+        var typeVal = el.getAttribute('type') || '';
+        if (nameVal) {
+            var selName = tag + (typeVal ? '[type=' + cssStr(typeVal) + ']' : '') + '[name=' + cssStr(nameVal) + ']';
+            add('CssSelector', 'CSS (tag + name)', selName, cssInfo(selName));
+            add('XPath', 'XPath (name)', '//' + tag + '[@name=' + xpStr(nameVal) + ']', xpInfo('//' + tag + '[@name=' + xpStr(nameVal) + ']'));
+        }
+
+        // 4) Hivatkozás: href és link szöveg
+        var text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (tag === 'a') {
+            var href = el.getAttribute('href');
+            if (href) { var selHref = 'a[href=' + cssStr(href) + ']'; add('CssSelector', 'CSS (href)', selHref, cssInfo(selHref)); }
+            if (text && text.length <= 80) {
+                var xpLink = '//a[normalize-space(.)=' + xpStr(text) + ']';
+                var li = xpInfo(xpLink);
+                add('LinkText', 'Link szöveg', text, li);
+            }
+        }
+
+        // 5) Szöveg alapú XPath (rövid, látható szöveg)
+        if (text && text.length <= 60) {
+            var xpText = '//' + tag + '[normalize-space(.)=' + xpStr(text) + ']';
+            add('XPath', 'XPath (szöveg)', xpText, xpInfo(xpText));
+        }
+
+        // 6) Beviteli mező: a hozzá tartozó címke (label) alapján
+        try {
+            if (el.labels && el.labels.length > 0) {
+                var lt = (el.labels[0].innerText || el.labels[0].textContent || '').replace(/\s+/g, ' ').trim();
+                if (lt && lt.length <= 60) {
+                    var xpLabel = '//label[normalize-space(.)=' + xpStr(lt) + ']/following::' + tag + '[1]';
+                    add('XPath', 'XPath (címke: ' + lt + ')', xpLabel, xpInfo(xpLabel));
+                }
+            }
+        } catch (e) {}
+
+        // 7) Tag + osztályok
+        if (classVal) {
+            var selClass = tag + '.' + classVal.split(/\s+/).map(cssEsc).join('.');
+            add('CssSelector', 'CSS (tag + class)', selClass, cssInfo(selClass));
+        }
+
+        // 8) A legközelebbi azonosítóval rendelkező szülőtől számított rövid útvonal
+        (function() {
+            var parts = [];
+            var node = el;
+            while (node && node.nodeType === 1) {
+                if (node !== el && node.id) {
+                    var xpRel = '//*[@id=' + xpStr(node.id) + ']/' + parts.join('/');
+                    add('XPath', 'XPath (szülő #' + node.id + ' alatt)', xpRel, xpInfo(xpRel));
+                    return;
+                }
+                var idx = 1, sib = node.previousElementSibling;
+                while (sib) { if (sib.tagName === node.tagName) idx++; sib = sib.previousElementSibling; }
+                parts.unshift(node.tagName.toLowerCase() + '[' + idx + ']');
+                node = node.parentElement;
+            }
+        })();
+
         return JSON.stringify({
             tag: el.tagName.toLowerCase(),
             id: idVal,
@@ -785,7 +897,8 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             nameMatchIndex: nameInfo.index,
             nameMatchCount: nameInfo.count,
             classNameMatchIndex: classInfo.index,
-            classNameMatchCount: classInfo.count
+            classNameMatchCount: classInfo.count,
+            extras: extras
         });";
 
     /// <summary>Elindítja a böngészőben az egér-figyelést — az Elem-kereső "Inspect indítása" gombja hívja.</summary>

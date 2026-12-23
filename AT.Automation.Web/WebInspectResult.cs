@@ -18,4 +18,18 @@ public sealed class WebInspectResult
     public int NameMatchCount { get; set; }
     public int ClassNameMatchIndex { get; set; }
     public int ClassNameMatchCount { get; set; }
+
+    /// <summary>További jelöltek (CSS, szöveg-alapú XPath, címke-alapú XPath, link szöveg, data-testid ...).
+    /// A böngészőben a JS ellenőrzi, hogy mindegyik valóban erre az elemre illeszkedik.</summary>
+    public List<WebInspectExtra> Extras { get; set; } = new();
+}
+
+public sealed class WebInspectExtra
+{
+    /// <summary>A LocatorType enum neve: Id, Name, ClassName, XPath, CssSelector, LinkText.</summary>
+    public string Type { get; set; } = "";
+    public string Label { get; set; } = "";
+    public string Value { get; set; } = "";
+    public int MatchIndex { get; set; }
+    public int MatchCount { get; set; }
 }

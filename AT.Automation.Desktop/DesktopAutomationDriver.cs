@@ -9,6 +9,7 @@ using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Input;
 using FlaUI.Core.Tools;
+using FlaUI.Core.WindowsAPI;
 using System.IO;
 using FlaUI.UIA3;
 
@@ -67,7 +68,6 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
     private IntPtr _keyboardHookHandle = IntPtr.Zero;
     private NativeMethods.LowLevelMouseProc? _mouseProc;
     private NativeMethods.LowLevelKeyboardProc? _keyboardProc;
-    private (string Locator, LocatorType Type, int? ElementIndex)? _lastClickLocatorInfo;
     private readonly System.Text.StringBuilder _typedBuffer = new();
 
     /// <summary>Az utolsó bal-kattintás időbélyege (MSLLHOOKSTRUCT.time, Windows-tick,
@@ -113,7 +113,6 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             return;
 
         _typedBuffer.Clear();
-        _lastClickLocatorInfo = null;
         _lastLeftClickTime = 0;
         _lastLeftClickPoint = default;
         _leftButtonIsDown = false;
@@ -407,7 +406,6 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
         if (!TryResolveLocator(element, out var locator, out var locatorType, out var elementIndex))
             return;
 
-        _lastClickLocatorInfo = (locator, locatorType, elementIndex);
 
         var actionLabel = action switch
         {
@@ -852,7 +850,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
         => RunOnWindow(w => FindElement(w, locator, locatorType, DefaultTimeout).Click(), cancellationToken);
 
     public Task SendKeysAsync(string locator, LocatorType locatorType, string text, CancellationToken cancellationToken = default)
-        => RunOnWindow(w => SetElementText(FindElement(w, locator, locatorType, DefaultTimeout), text), cancellationToken);
+        => RunOnWindow(w => SetElementTextWithKeys(FindElement(w, locator, locatorType, DefaultTimeout), text), cancellationToken);
 
     public Task<byte[]> GetScreenshotAsync(CancellationToken cancellationToken = default)
         => RunOnWindow(w =>
@@ -935,7 +933,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 return null;
 
             case DesktopStepAction.SetText:
-                Interact(desktopEl => SetElementText(desktopEl, step.Value ?? string.Empty));
+                Interact(desktopEl => SetElementTextWithKeys(desktopEl, step.Value ?? string.Empty));
                 return null;
 
             case DesktopStepAction.Clear:
@@ -1127,16 +1125,134 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
     private static bool IsSelected(AutomationElement? element)
         => element is not null && element.Patterns.SelectionItem.IsSupported && element.Patterns.SelectionItem.Pattern.IsSelected.Value;
 
+    /// <summary>Szövegbeírás billentyű-jelölésekkel ({ENTER}, {TAB} ...). Ha nincs jelölés, a sima SetElementText fut.
+    /// Ha van: az első szövegrész felülírja a mező tartalmát, a többi gépelődik; a jelölések valódi billentyűleütések.</summary>
+    private static void SetElementTextWithKeys(AutomationElement element, string text)
+    {
+        if (!KeyTokens.HasTokens(text))
+        {
+            SetElementText(element, text);
+            return;
+        }
+
+        var segments = KeyTokens.Parse(text);
+        var first = true;
+        foreach (var segment in segments)
+        {
+            if (segment.Text is not null)
+            {
+                if (first)
+                    SetElementText(element, segment.Text);
+                else
+                {
+                    FocusOrClick(element);
+                    Keyboard.Type(segment.Text);
+                }
+            }
+            else
+            {
+                FocusOrClick(element);
+                Keyboard.Type(ToVirtualKey(segment.Key!));
+            }
+            first = false;
+        }
+    }
+
+    private static VirtualKeyShort ToVirtualKey(string key) => key switch
+    {
+        "ENTER" => VirtualKeyShort.ENTER,
+        "TAB" => VirtualKeyShort.TAB,
+        "ESC" => VirtualKeyShort.ESCAPE,
+        "BACKSPACE" => VirtualKeyShort.BACK,
+        "DELETE" => VirtualKeyShort.DELETE,
+        "UP" => VirtualKeyShort.UP,
+        "DOWN" => VirtualKeyShort.DOWN,
+        "LEFT" => VirtualKeyShort.LEFT,
+        "RIGHT" => VirtualKeyShort.RIGHT,
+        "HOME" => VirtualKeyShort.HOME,
+        "END" => VirtualKeyShort.END,
+        "PAGEUP" => VirtualKeyShort.PRIOR,
+        "PAGEDOWN" => VirtualKeyShort.NEXT,
+        _ => throw new InvalidOperationException($"Ismeretlen billentyű: {key}")
+    };
+
     private static void SetElementText(AutomationElement element, string text)
     {
         if (element.Patterns.Value.IsSupported)
         {
-            element.Patterns.Value.Pattern.SetValue(text);
+            try { element.Patterns.Value.Pattern.SetValue(text); }
+            catch { /* csak olvasható / egyedi mező — lent gépeléssel próbáljuk */ }
+
+            if (ValueWasTaken(element, text))
+                return;
+
+            // Maszkolt vagy egyedi beviteli mező (pl. "______-_-__"): a Value minta nem tölti ki, ezért
+            // valódi billentyűleütésekkel írjuk be. Először a teljes szöveggel, ha ez sem fogadja el
+            // (a maszk a kötőjeleket magától teszi be), akkor csak a betűkkel/számokkal.
+            TypeIntoElement(element, text);
+            if (ValueWasTaken(element, text))
+                return;
+
+            var stripped = new string(text.Where(char.IsLetterOrDigit).ToArray());
+            if (stripped.Length > 0 && stripped != text)
+                TypeIntoElement(element, stripped);
             return;
         }
 
-        element.Focus();
+        FocusOrClick(element);
         Keyboard.Type(text);
+    }
+
+    private static string AlphaNumeric(string? s) => new string((s ?? string.Empty).Where(char.IsLetterOrDigit).ToArray());
+
+    /// <summary>Visszaolvassa a mezőt, és összeveti a beírni kívánt szöveggel (csak betűk/számok számítanak,
+    /// így a maszk kötőjelei és "_" helyőrzői nem zavarnak). Jelszómezőt nem lehet visszaolvasni — ott elfogadjuk.</summary>
+    private static bool ValueWasTaken(AutomationElement element, string text)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(text))
+                return true;
+
+            if (element.Properties.IsPassword.ValueOrDefault)
+                return true;
+
+            var current = element.Patterns.Value.Pattern.Value.ValueOrDefault;
+            return AlphaNumeric(current) == AlphaNumeric(text);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static void TypeIntoElement(AutomationElement element, string text)
+    {
+        FocusOrClick(element);
+        Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_A);
+        Keyboard.Type(VirtualKeyShort.DELETE);
+        Thread.Sleep(80);
+        Keyboard.Type(text);
+        Thread.Sleep(80);
+    }
+
+    /// <summary>Fókuszba helyezi az elemet. Ha az elem nem fókuszálható (pl. egy TextBlock, ami csak
+    /// felirat/placeholder egy beviteli mező fölött), ráklikkel — a kattintás a mögötte lévő mezőt
+    /// aktiválja —, és a szöveg utána billentyűleütésekkel kerül be.</summary>
+    private static void FocusOrClick(AutomationElement element)
+    {
+        try
+        {
+            element.Focus();
+            return;
+        }
+        catch
+        {
+            // nem fókuszálható elem — lent kattintással próbáljuk
+        }
+
+        element.Click();
+        Thread.Sleep(150);
     }
 
     /// <summary>
@@ -1629,8 +1745,47 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 var (nameIndex, nameCount) = ComputeMatchInfo(element, name, e => SafeGet(() => e.Name));
                 var (classNameIndex, classNameCount) = ComputeMatchInfo(element, className, e => SafeGet(() => e.ClassName));
 
+                // Összetett vezérlőknél (pl. maszkolt szövegmező) az egér alatt a BELSŐ elem van
+                // (pl. AutomationId="DisplayText"), a fejlesztő x:Name-je viszont a KÜLSŐ vezérlőn.
+                // Ezért a szülők közül is felajánljuk azokat, amelyeknek van AutomationId-ja.
+                var ancestors = new List<DesktopElementNode>();
+                try
+                {
+                    var parent = element.Parent;
+                    for (var hops = 0; parent is not null && hops < 8 && ancestors.Count < 4; hops++, parent = parent.Parent)
+                    {
+                        var parentType = SafeGet(() => parent.ControlType.ToString());
+                        if (parentType is "Window" or "Pane" && string.IsNullOrWhiteSpace(SafeGet(() => parent.AutomationId)))
+                            break;
+
+                        var parentId = SafeGet(() => parent.AutomationId);
+                        if (string.IsNullOrWhiteSpace(parentId) || parentId == automationId)
+                            continue;
+
+                        var parentRef = parent;
+                        var (parentIndex, parentCount) = ComputeMatchInfo(parentRef, parentId, e => SafeGet(() => e.AutomationId));
+                        ancestors.Add(new DesktopElementNode
+                        {
+                            AutomationId = parentId,
+                            Name = SafeGet(() => parentRef.Name),
+                            ClassName = SafeGet(() => parentRef.ClassName),
+                            ControlType = parentType,
+                            AutomationIdMatchIndex = parentIndex,
+                            AutomationIdMatchCount = parentCount
+                        });
+                    }
+                }
+                catch
+                {
+                    // a szülők listája csak kiegészítő információ
+                }
+
+                var extraXPaths = BuildExtraXPaths(element, automationId, name, className, controlType);
+
                 return new DesktopElementNode
                 {
+                    Ancestors = ancestors,
+                    ExtraXPaths = extraXPaths,
                     AutomationId = automationId,
                     Name = name,
                     ClassName = className,
@@ -1648,6 +1803,64 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 return null;
             }
         }, cancellationToken);
+    }
+
+    /// <summary>Többtulajdonságú és név-alapú XPath-jelöltek. Csak olyan kerül a listába, amelyik
+    /// ténylegesen megtalálja a kijelölt elemet — és megadja, hányadik az egyező elemek között.</summary>
+    private List<DesktopLocatorExtra> BuildExtraXPaths(AutomationElement element, string automationId, string name, string className, string controlType)
+    {
+        var result = new List<DesktopLocatorExtra>();
+        if (string.IsNullOrWhiteSpace(controlType))
+            return result;
+
+        static string Lit(string s) => s.Contains('"') ? "'" + s + "'" : "\"" + s + "\"";
+
+        var candidates = new List<(string Label, string XPath)>();
+        var hasId = !string.IsNullOrWhiteSpace(automationId);
+        var hasName = !string.IsNullOrWhiteSpace(name);
+        var hasClass = !string.IsNullOrWhiteSpace(className);
+
+        if (hasId && hasName)
+            candidates.Add(("XPath (AutomationId + Name)", $"//{controlType}[@AutomationId={Lit(automationId)} and @Name={Lit(name)}]"));
+        if (hasName)
+            candidates.Add(("XPath (Name)", $"//{controlType}[@Name={Lit(name)}]"));
+        if (hasClass && hasName)
+            candidates.Add(("XPath (ClassName + Name)", $"//{controlType}[@ClassName={Lit(className)} and @Name={Lit(name)}]"));
+        if (hasClass && hasId)
+            candidates.Add(("XPath (ClassName + AutomationId)", $"//{controlType}[@ClassName={Lit(className)} and @AutomationId={Lit(automationId)}]"));
+        if (hasClass)
+            candidates.Add(("XPath (ClassName)", $"//{controlType}[@ClassName={Lit(className)}]"));
+
+        FlaUI.Core.AutomationElements.AutomationElement? root;
+        try { root = FindTopLevelWindow(element) ?? _mainWindow; }
+        catch { root = _mainWindow; }
+        if (root is null)
+            return result;
+
+        foreach (var (label, xpath) in candidates)
+        {
+            try
+            {
+                var matches = root.FindAllByXPath(xpath);
+                var index = Array.FindIndex(matches, e => e.Equals(element));
+                if (index < 0)
+                    continue;
+
+                result.Add(new DesktopLocatorExtra
+                {
+                    Label = label,
+                    Value = xpath,
+                    MatchIndex = index + 1,
+                    MatchCount = matches.Length
+                });
+            }
+            catch
+            {
+                // egy hibás/nem támogatott XPath ne akassza meg a többit
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Megszámolja, hány elem osztozik ugyanazon a tulajdonság-értéken a target

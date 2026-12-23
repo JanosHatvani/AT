@@ -129,6 +129,13 @@
                                     </StackPanel>
 
                                     <StackPanel Style="{StaticResource FieldPanelStyle}" Width="190"
+                                                Visibility="{Binding IsCounter, Converter={StaticResource BoolToVis}}"
+                                                ToolTip="Minta a számlálóhoz: a # jel egy számjegy, minden más karakter változatlan. Pl. ########-4-02 → 00000007-4-02. Üresen a Számjegyek mező számít.">
+                                        <TextBlock Text="Minta (pl. ########-4-02)" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox Text="{Binding Format, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+
+                                    <StackPanel Style="{StaticResource FieldPanelStyle}" Width="190"
                                                 Visibility="{Binding IsDateTime, Converter={StaticResource BoolToVis}}">
                                         <TextBlock Text="Formátum (pl. yyyyMMdd-HHmmss)" Style="{StaticResource FieldLabelStyle}" />
                                         <TextBox Text="{Binding Format, UpdateSourceTrigger=PropertyChanged}" />

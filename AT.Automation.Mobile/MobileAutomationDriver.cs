@@ -474,7 +474,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).Click(), cancellationToken);
 
     public Task SendKeysAsync(string locator, LocatorType locatorType, string text, CancellationToken cancellationToken = default)
-        => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).SendKeys(text), cancellationToken);
+        => RunOnDriver(d => FindElement(d, locator, locatorType, DefaultTimeout).SendKeys(KeyTokens.ToSeleniumKeys(text)), cancellationToken);
 
     public Task<byte[]> GetScreenshotAsync(CancellationToken cancellationToken = default)
         => RunOnDriver(d => ((ITakesScreenshot)d).GetScreenshot().AsByteArray, cancellationToken);
@@ -1108,7 +1108,7 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 return null;
 
             case MobileStepAction.SendKeys:
-                Interact(mobileEl => mobileEl.SendKeys(step.Value ?? string.Empty));
+                Interact(mobileEl => mobileEl.SendKeys(KeyTokens.ToSeleniumKeys(step.Value)));
                 return null;
 
             case MobileStepAction.Clear:

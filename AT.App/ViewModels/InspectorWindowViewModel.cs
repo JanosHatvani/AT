@@ -133,6 +133,21 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         if (xpath is not null)
             AddCandidate(LocatorType.XPath, "XPath", xpath);
 
+        // Többtulajdonságú / név-alapú XPath-ok (csak ellenőrzötten illeszkedők, találatszámmal).
+        foreach (var extra in node.ExtraXPaths)
+        {
+            if (Candidates.Any(x => x.Type == LocatorType.XPath && x.Value == extra.Value))
+                continue;
+            AddCandidate(LocatorType.XPath, extra.Label, extra.Value, extra.MatchIndex, extra.MatchCount);
+        }
+
+        // Szülő elemek AutomationId-ja (pl. a vezérlő x:Name-je, ha az egér alatt a belső elem van).
+        foreach (var ancestor in node.Ancestors)
+        {
+            AddCandidate(LocatorType.Id, $"Szülő ({ancestor.ControlType}) AutomationId", ancestor.AutomationId,
+                ancestor.AutomationIdMatchIndex, ancestor.AutomationIdMatchCount);
+        }
+
         OnPropertyChanged(nameof(HasCandidates));
     }
 
@@ -168,6 +183,16 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
 
         if (!string.IsNullOrWhiteSpace(result.Id))
             AddCandidate(LocatorType.CssSelector, "CSS", "#" + result.Id);
+
+        // További, ellenőrzötten illeszkedő jelöltek (data-testid, aria-label, szöveg, címke, link szöveg stb.).
+        foreach (var extra in result.Extras)
+        {
+            if (!Enum.TryParse<LocatorType>(extra.Type, out var extraType))
+                continue;
+            if (Candidates.Any(x => x.Type == extraType && x.Value == extra.Value))
+                continue;
+            AddCandidate(extraType, extra.Label, extra.Value, extra.MatchIndex, extra.MatchCount);
+        }
 
         OnPropertyChanged(nameof(HasCandidates));
     }

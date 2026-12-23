@@ -159,7 +159,7 @@
                              ToolTip="Keresés a lépések nevében, lokátorában, értékében, címkéjében, megjegyzésében és hibaüzenetében" />
                     <CheckBox Grid.Column="1" Content="Csak a hibás lépések" Margin="16,0,0,0" VerticalAlignment="Center"
                               IsChecked="{Binding ShowOnlyFailedSteps}" />
-                    <Button Grid.Column="2" Content="Szűrő törlése" Style="{StaticResource LinkButtonStyle}"
+                    <Button Grid.Column="2" x:Name="ClearStepFilterButton" Content="Szűrő törlése" Style="{StaticResource LinkButtonStyle}"
                             Foreground="{StaticResource Brush.Accent}" Margin="12,0,0,0" VerticalAlignment="Center"
                             Command="{Binding ClearStepFilterCommand}"
                             Visibility="{Binding IsStepFilterActive, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />

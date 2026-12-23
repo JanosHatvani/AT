@@ -153,6 +153,7 @@ Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a fut�
 |---|---|
 | `F5` | Futtatás |
 | `Shift+F5` | Futtatás leállítása |
+| `Ctrl+Alt+F5` | Futó teszt leállítása **bárhonnan**, akkor is, ha a tesztelt alkalmazás van előtérben (a kis futásablak Leállítás gombjával egyenértékű; az aktuális lépés után áll meg) |
 | `Ctrl+S` | Mentés fájlba |
 | `Ctrl+O` | Betöltés fájlból |
 | `Ctrl+N` | A Művelet mezőre ugrik (új lépés felvételéhez) |
@@ -200,6 +201,14 @@ A **Felvétel indítása** gomb (vagy `Ctrl+R`) csatlakozik egy megnyitott böng
 ### 6.4. Elem-kereső
 
 Az **Elem-kereső megnyitása** gomb egy ablakot nyit. Az **Indítás (3 mp)** gombra kattintva 3 másodperced van az egeret az elem fölé vinni; az ablak kiírja az elemhez használható azonosítókat, amelyek közül egy kattintással kiválaszthatod a megfelelőt. Ha nincs használható azonosító, ezt jelzi.
+
+Az ablak az elemhez **minden használható lokátort** felsorol, és csak olyat, ami ténylegesen erre az elemre illeszkedik. Ha egy lokátor több elemre is talál, mellette látszik, hogy a kijelölt elem hányadik közülük (pl. „2. eleme, összesen 4"), és a lépés Elem sorszáma ezzel automatikusan kitöltődik.
+
+- **Weben:** Id, Name, ClassName, XPath és CSS mellett tesztelésre szánt attribútumok (`data-testid`, `data-test`, `data-cy`, `data-qa` stb.), `aria-label`, `placeholder`, `title`, `alt`, tag + type + name, link szövege és href, szöveg alapú XPath, a beviteli mezőhöz tartozó címke (label) alapú XPath, valamint a legközelebbi azonosítós szülőtől számított rövid útvonal.
+- **Desktopon:** Name, AutomationId, ClassName és XPath mellett több tulajdonságot kombináló XPath-ok (pl. AutomationId + Name), valamint a **szülő elemek AutomationId-ja** — összetett vezérlőknél (pl. maszkolt szövegmező) az egér alatt a belső elem van, a fejlesztő által megadott név (x:Name) viszont a külső vezérlőn.
+- **Mobilon:** resource-id, content-desc, megjelenített szöveg, class, attribútum-alapú és abszolút XPath.
+
+Ha több lokátor is lehetséges, általában ez a sorrend a legstabilabb: Id / tesztelési attribútum → Name / aria-label → rövid relatív XPath → szöveg alapú XPath → abszolút útvonal (ez a legérzékenyebb a felület változására).
 
 ### 6.5. Böngészőmunkamenet
 
@@ -312,6 +321,21 @@ A **Beállítások → Ellenőrző alapképek → Alapkép-kezelő megnyitása**
 
 Az alapképek mappája: a beállított képernyőkép-mappa `Baselines` almappája (ha nincs megadva, az Asztalon).
 
+### 11.0. Billentyűk a „Szöveg beírása" lépésben
+
+Az Érték mezőben speciális billentyűk is használhatók kapcsos zárójelben. Ezek valódi billentyűleütésként hajtódnak végre (Web, Desktop és Mobil lépésnél egyaránt):
+
+| Jelölés | Billentyű |
+|---|---|
+| `{ENTER}` | Enter |
+| `{TAB}` | Tab |
+| `{ESC}` | Escape |
+| `{BACKSPACE}`, `{DELETE}` | Backspace, Delete |
+| `{UP}`, `{DOWN}`, `{LEFT}`, `{RIGHT}` | nyilak |
+| `{HOME}`, `{END}`, `{PAGEUP}`, `{PAGEDOWN}` | Home, End, Page Up, Page Down |
+
+Példák: csak `{ENTER}` – a mezőben Entert nyom; `admin{TAB}` – beírja, hogy „admin", majd Tab; `keresőszó{ENTER}` – beír és keres. A jelölés kis- és nagybetűre nem érzékeny. Az ismeretlen `{valami}` szövegként íródik be. Desktopon a lépés első szövegrésze felülírja a mező tartalmát, a további részek hozzáfűződnek.
+
 ## 11. Változók és sablonok
 
 A változók a teszt fejlécében, a **Változók** panelen adhatók meg. A lépések Érték mezőjében `{{név}}` alakban hivatkozhatsz rájuk; futáskor a program behelyettesíti az aktuális értéket. Egy futáson belül egy változó minden előfordulása ugyanazt az értéket kapja.
@@ -328,6 +352,18 @@ A változók a teszt fejlécében, a **Változók** panelen adhatók meg. A lép
 | Fix érték | Mindig ugyanaz | az érték |
 
 A számláló új állása a futás végén visszaíródik a teszt fájljába.
+
+#### Számláló minta (pl. adószám)
+
+A számláló **Minta** mezőjében a `#` jel egy számjegyet jelent, minden más karakter változatlanul bekerül az értékbe. A számláló értéke jobbról tölti ki a `#` helyeket, bevezető nullákkal.
+
+| Minta | Következő szám | Eredmény |
+|---|---|---|
+| `########-4-02` | 7 | `00000007-4-02` |
+| `########-4-02` | 11111111 | `11111111-4-02` |
+| `HU##-####` | 123 | `HU00-0123` |
+
+Ha a szám hosszabb a mintánál, a felesleges számjegyek az első `#` elé kerülnek. Üres Minta esetén a **Számjegyek** mező szabálya érvényes. Az Előtag és az Utótag a mintán kívül továbbra is hozzáadódik.
 
 ### 11.2. Beépített helyőrzők
 

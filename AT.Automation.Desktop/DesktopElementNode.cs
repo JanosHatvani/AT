@@ -9,6 +9,13 @@ public sealed class DesktopElementNode
     public string ControlType { get; init; } = "";
     public List<DesktopElementNode> Children { get; init; } = new();
 
+    /// <summary>A kijelölt elem szülei (közelebbitől a távolabbi felé), amelyeknek van AutomationId-ja —
+    /// pl. egy összetett vezérlő belső szövegmezője helyett a külső vezérlő x:Name-je. Csak az Elem-kereső tölti.</summary>
+    public List<DesktopElementNode> Ancestors { get; init; } = new();
+
+    /// <summary>További, ellenőrzötten erre az elemre illeszkedő XPath-jelöltek (többtulajdonságú, név-alapú stb.).</summary>
+    public List<DesktopLocatorExtra> ExtraXPaths { get; init; } = new();
+
     // 1-alapú index (1 = első találat) + összes találat, attribútumonként — ugyanaz a
     // szerep, mint a Mobil/Web megfelelőinél.
     public int AutomationIdMatchIndex { get; init; }
@@ -36,4 +43,13 @@ public sealed class DesktopElementNode
             return parts.Count > 0 ? string.Join(" ", parts) : "(névtelen elem)";
         }
     }
+}
+
+/// <summary>Egy extra lokátor-jelölt találati adatokkal (1-alapú index, összes találat).</summary>
+public sealed class DesktopLocatorExtra
+{
+    public string Label { get; init; } = "";
+    public string Value { get; init; } = "";
+    public int MatchIndex { get; init; }
+    public int MatchCount { get; init; }
 }
