@@ -144,10 +144,11 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         // Szülő elemek AutomationId-ja (pl. a vezérlő x:Name-je, ha az egér alatt a belső elem van).
         foreach (var ancestor in node.Ancestors)
         {
-            AddCandidate(LocatorType.Id, $"Szülő ({ancestor.ControlType}) AutomationId", ancestor.AutomationId,
+            AddCandidate(LocatorType.Id, $"AutomationId — szülő vezérlő ({ancestor.ControlType})", ancestor.AutomationId,
                 ancestor.AutomationIdMatchIndex, ancestor.AutomationIdMatchCount);
         }
 
+        SortAndMarkRecommended();
         OnPropertyChanged(nameof(HasCandidates));
     }
 
@@ -194,7 +195,51 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
             AddCandidate(extraType, extra.Label, extra.Value, extra.MatchIndex, extra.MatchCount);
         }
 
+        SortAndMarkRecommended();
         OnPropertyChanged(nameof(HasCandidates));
+    }
+
+    /// <summary>A jelölteket stabilitás szerint rendezi: előre az egyedi (egy találatos) lokátorok, azon belül
+    /// Id → AccessibilityId → Name → CSS → Link → XPath → ClassName; a nem egyediek (több találatos) a végére.
+    /// Az első egyedi jelölt "Ajánlott" jelölést kap. A rendezés stabil, azonos rangnál marad az eredeti sorrend.</summary>
+    private void SortAndMarkRecommended()
+    {
+        static int Rank(LocatorType type) => type switch
+        {
+            LocatorType.Id => 0,
+            LocatorType.AccessibilityId => 1,
+            LocatorType.Name => 2,
+            LocatorType.CssSelector => 3,
+            LocatorType.LinkText => 4,
+            LocatorType.XPath => 5,
+            LocatorType.ClassName => 6,
+            _ => 7
+        };
+
+        var sorted = Candidates
+            .Select((candidate, order) => (candidate, order))
+            .OrderBy(x => x.candidate.MatchCount is > 1 ? 1 : 0)
+            .ThenBy(x => Rank(x.candidate.Type))
+            .ThenBy(x => x.order)
+            .Select(x => x.candidate)
+            .ToList();
+
+        Candidates.Clear();
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var candidate = sorted[i];
+            var isRecommended = i == 0 && (candidate.MatchCount is null || candidate.MatchCount <= 1);
+            Candidates.Add(isRecommended
+                ? new LocatorCandidate
+                {
+                    Type = candidate.Type,
+                    Label = "★ Ajánlott — " + candidate.Label,
+                    Value = candidate.Value,
+                    MatchIndex = candidate.MatchIndex,
+                    MatchCount = candidate.MatchCount
+                }
+                : candidate);
+        }
     }
 
     private static string? BuildDesktopXPath(DesktopElementNode node)

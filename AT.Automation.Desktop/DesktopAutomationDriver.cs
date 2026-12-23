@@ -332,7 +332,21 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             locator = automationId;
             locatorType = LocatorType.Id;
             var (idx, cnt) = ComputeMatchInfo(element, automationId, e => SafeGet(() => e.AutomationId));
-            if (cnt > 1) elementIndex = idx;
+            if (cnt > 1)
+            {
+                // Összetett beviteli mezőnél (pl. maszkolt szövegmező) a belső elem azonosítója (pl. "DisplayText")
+                // több helyen is előfordul, a külső vezérlő x:Name-je viszont egyedi — azt részesítjük előnyben.
+                if (IsTextInputControl(element, SafeGetControlType(element))
+                    && TryFindUniqueAncestorId(element, out var ancestorId))
+                {
+                    locator = ancestorId;
+                    locatorType = LocatorType.Id;
+                    elementIndex = null;
+                    return true;
+                }
+
+                elementIndex = idx;
+            }
             return true;
         }
 
@@ -364,6 +378,38 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
 
         // Nincs használható (stabilnak tűnő) lokátor erre az elemre — a hívó csendben
         // kihagyja, nem tudnánk vele mit kezdeni futtatáskor sem.
+        return false;
+    }
+
+    /// <summary>Felfelé sétálva (legfeljebb 4 szint, ablakig) keres olyan szülőt, amelynek AutomationId-ja az ablakon belül egyedi.</summary>
+    private bool TryFindUniqueAncestorId(AutomationElement element, out string ancestorId)
+    {
+        ancestorId = "";
+        try
+        {
+            var parent = element.Parent;
+            for (var hops = 0; parent is not null && hops < 4; hops++, parent = parent.Parent)
+            {
+                if (SafeGetControlType(parent) == FlaUI.Core.Definitions.ControlType.Window)
+                    break;
+
+                var id = SafeGet(() => parent.AutomationId);
+                if (!LooksLikeStableLocatorValue(id))
+                    continue;
+
+                var (_, count) = ComputeMatchInfo(parent, id, e => SafeGet(() => e.AutomationId));
+                if (count == 1)
+                {
+                    ancestorId = id;
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // csak optimalizáció — hiba esetén marad a saját azonosító
+        }
+
         return false;
     }
 
@@ -1755,7 +1801,8 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                     for (var hops = 0; parent is not null && hops < 8 && ancestors.Count < 4; hops++, parent = parent.Parent)
                     {
                         var parentType = SafeGet(() => parent.ControlType.ToString());
-                        if (parentType is "Window" or "Pane" && string.IsNullOrWhiteSpace(SafeGet(() => parent.AutomationId)))
+                        // A top-level ablak (és az üres azonosítójú Pane) már nem "elem", hanem környezet — ott megállunk.
+                        if (parentType == "Window" || (parentType == "Pane" && string.IsNullOrWhiteSpace(SafeGet(() => parent.AutomationId))))
                             break;
 
                         var parentId = SafeGet(() => parent.AutomationId);
@@ -1826,10 +1873,6 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             candidates.Add(("XPath (Name)", $"//{controlType}[@Name={Lit(name)}]"));
         if (hasClass && hasName)
             candidates.Add(("XPath (ClassName + Name)", $"//{controlType}[@ClassName={Lit(className)} and @Name={Lit(name)}]"));
-        if (hasClass && hasId)
-            candidates.Add(("XPath (ClassName + AutomationId)", $"//{controlType}[@ClassName={Lit(className)} and @AutomationId={Lit(automationId)}]"));
-        if (hasClass)
-            candidates.Add(("XPath (ClassName)", $"//{controlType}[@ClassName={Lit(className)}]"));
 
         FlaUI.Core.AutomationElements.AutomationElement? root;
         try { root = FindTopLevelWindow(element) ?? _mainWindow; }
