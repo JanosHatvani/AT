@@ -525,12 +525,29 @@ A tesztek és csomagok az alkalmazás megnyitása nélkül is indíthatók az **
 
 A beállítások a **Mentés** gombbal mentődnek (kivéve a témaváltás, ami azonnal érvényes). Az **Alapértelmezettek visszaállítása** a gyári értékekre állít.
 
+A beállítások témák szerint, bal oldali fülekre vannak osztva:
+
+| Fül | Tartalma |
+|---|---|
+| **Általános** | timeout, megjelenés (sötét téma), kis futásablak futás közben |
+| **Mappák és tárolás** | előzmények, riportok, mentett tesztek mappái; képernyőképek és videók mappája, a régi videók törlése |
+| **Felvétel (kép, videó)** | mikor készüljön képernyőkép és videó, ellenőrző alapképek |
+| **Telepítők és meghajtók** | böngészők és meghajtóik, ffmpeg letöltése |
+| **Modulok** | Web modul (alapértelmezett böngésző), Android / Mobil és Windows desktop modul beállításai |
+| **Riport-email** | SMTP és értesítések |
+| **Kategóriák** | teszt-kategóriák |
+
+A **Mentés** és az **Alapértelmezettek visszaállítása** gomb a fülek alatt van, és az összes fül beállítását együtt menti.
+
 ### 18.1. Általános
 
-- **Alapértelmezett böngésző (Web modul):** Chrome, Firefox vagy Edge.
+- **Futás közben kis futásablak:** a futás alatt a főablak a tálcára kerül, és egy kis ablak mutatja a haladást (lásd 18.8).
 - **Alapért. timeout (mp):** minden új lépés Timeout mezőjét előre kitölti, mindhárom modulban.
 
 ### 18.2. Windows desktop modul
+
+A **Modulok** fülön a **Web modul** kártyán állítható az **alapértelmezett böngésző** (Chrome, Firefox vagy Edge).
+
 
 - **Alapértelmezett .exe útvonal:** előre kitölti az Érték mezőt az „Alkalmazás indítása" lépésnél.
 
@@ -599,7 +616,18 @@ Jelölőnégyzet a kis futásablak be- és kikapcsolásához (lásd a Futás kö
 
 ### 18.9. Teszt-kategóriák
 
-Új kategóriát a **Kategória létrehozása** gombbal adhatsz hozzá (név + modulok, amelyeken elérhető). A kategóriák a modulok oldalán a teszt neve mellett választhatók, és az Ütemezett feladatok és Előzmények szűrésére is szolgálnak. Törléssel eltávolíthatók.
+A kategóriák a modulok oldalán a teszt neve mellett választhatók, és az Ütemezett feladatok és Előzmények szűrésére is szolgálnak. A kategóriák **három szintűek**: **főkategória › alkategória › csoport** (pl. „Számlázás › Bejövő › Áfás számlák").
+
+**Kezelés a Beállítások / Kategóriák fülön:** három oszlop mutatja a szinteket. Az első oszlopban a főkategóriák vannak; egy főkategóriára kattintva a második oszlopban az alkategóriái, egy alkategóriára kattintva a harmadik oszlopban a csoportjai jelennek meg (a › jel mutatja, hogy egy elemnek vannak gyerekei). Új elemet az adott oszlop alatti mezőbe írt névvel és a mellette lévő **+** gombbal (vagy Enterrel) hozhatsz létre. Az új elem platformjait (Web / Desktop / Mobil) ugyanott, a mező alatt jelölheted be (alapból mind be van jelölve). A kategória platformjai utólag a szerkesztő panelen módosíthatók. A kijelölt kategóriát az oszlopok alatti panelen szerkesztheted: **Név**, **Áthelyezés** (másik szülő alá, vagy főkategóriává; csak olyan hely választható, ahol a 3 szint nem lépődik túl), **Platformok** (Web / Desktop / Mobil) és **Törlés**. Ha egy kategóriát törölsz, az alkategóriái eggyel feljebb, a törölt szülőjéhez kerülnek. Ugyanazon a szinten két azonos nevű kategória nem lehet. Ha egy korábbi vagy importált adatban háromnál több szint volt, a mélyebb elemek a harmadik szintre kerülnek, így semmi nem vész el.
+
+**Kategória választása a tesztnél:** a Kategória mező a kiválasztott kategória teljes útvonalát mutatja (pl. „Általános › REG1"). Kattintásra behúzott fa nyílik, fent keresővel: a keresés a teljes útvonalban talál. Mindenhol a teljes név látszik (a Mentett tesztek, az Előzmények és az Ütemezett feladatok oldalán, a riportban és az emailben is). A szűrőkben egy főkategória kiválasztása az alkategóriák és csoportok elemeit is mutatja.
+
+### 18.9.1. Export és import
+
+A **Mappák és tárolás** fül **Export és import** kártyája a mentett teszteket, tesztcsomagokat, makrókat és a kategóriákat (alkategóriákkal) egyetlen **.atexport** fájlba menti, és másik gépen betölti.
+
+- **Exportálás…:** jelöld be, mi kerüljön bele (Tesztek, Tesztcsomagok, Makrók), majd válaszd ki a fájl helyét. A kategóriák mindig bekerülnek. A titkos változók értéke nem kerül az exportba (a gép Windows-fiókjához kötött titkosítás miatt másik gépen nem olvasható), az importált tesztben újra meg kell adni.
+- **Importálás…:** az import mindig **hozzáad**, a meglévő elemeket nem írja felül. Ha már van azonos nevű teszt, csomag vagy makró, az importált elem neve (2), (3) … jelölést kap. A tesztcsomagok és a Makró futtatása lépések az új nevekre mutatnak. A kategóriák összevonódnak: ha ugyanazon szülő alatt már van azonos nevű kategória, azt használja, a hiányzókat létrehozza.
 
 ### 18.10. Megjelenés
 

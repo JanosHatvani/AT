@@ -549,15 +549,7 @@
             </StackPanel>
             <StackPanel Grid.Column="2">
                 <TextBlock Text="Kategória" Style="{StaticResource FieldLabelStyle}" />
-                <ComboBox ItemsSource="{Binding AvailableCategories}"
-                          SelectedValue="{Binding SelectedCategoryId, Mode=TwoWay}"
-                          SelectedValuePath="Id">
-                    <ComboBox.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding Name}" />
-                        </DataTemplate>
-                    </ComboBox.ItemTemplate>
-                </ComboBox>
+                <views:CategoryPicker Categories="{Binding AvailableCategories}" SelectedId="{Binding SelectedCategoryId, Mode=TwoWay}" />
             </StackPanel>
         </Grid>
         <TextBlock Margin="0,8,0,4" Style="{StaticResource FieldLabelStyle}">

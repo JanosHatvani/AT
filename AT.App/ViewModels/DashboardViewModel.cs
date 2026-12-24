@@ -369,7 +369,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     {
         var category = string.IsNullOrWhiteSpace(r.CategoryId)
             ? null
-            : _categoryService.Categories.FirstOrDefault(c => c.Id == r.CategoryId)?.Name;
+            : _categoryService.Categories.FirstOrDefault(c => c.Id == r.CategoryId)?.DisplayName;
 
         var duration = r.FinishedAt - r.StartedAt;
 

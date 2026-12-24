@@ -291,7 +291,7 @@ public sealed class EmailNotificationService : IEmailNotificationService
 
     private string BuildReportBody(TestRunRecord record, bool isFailure, string? abortReason)
     {
-        var categoryName = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.Name;
+        var categoryName = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.DisplayName;
 
         var lines = new List<string>
         {

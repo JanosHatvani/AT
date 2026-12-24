@@ -84,8 +84,8 @@ public sealed partial class ScheduledTasksViewModel : ObservableObject
             _ => _categoryService.Categories
         };
 
-        foreach (var category in relevantCategories.OrderBy(c => c.Name))
-            AvailableCategoryFilters.Add(new CategoryFilterOption(category.Id, category.Name));
+        foreach (var category in relevantCategories)
+            AvailableCategoryFilters.Add(new CategoryFilterOption(category.Id, category.DisplayName));
 
         // Ha az előzőleg kiválasztott kategória még mindig szerepel az (esetleg megváltozott)
         // listában, megtartjuk — egyébként visszaesünk "Mind"-ra, hogy sose maradjon egy
@@ -127,7 +127,7 @@ public sealed partial class ScheduledTasksViewModel : ObservableObject
         var filtered = _scheduledTaskService.Tasks.Where(MatchesFilter).OrderBy(t => t.NextRunAt);
         foreach (var task in filtered)
         {
-            var categoryLabel = _categoryService.Categories.FirstOrDefault(c => c.Id == task.CategoryId)?.Name ?? "Kategória nélkül";
+            var categoryLabel = _categoryService.Categories.FirstOrDefault(c => c.Id == task.CategoryId)?.DisplayName ?? "Kategória nélkül";
             Rows.Add(new ScheduledTaskRow(task, categoryLabel));
         }
 
@@ -151,7 +151,7 @@ public sealed partial class ScheduledTasksViewModel : ObservableObject
         if (SelectedCategoryFilter is null || SelectedCategoryFilter.CategoryId is null)
             return true;
 
-        return task.CategoryId == SelectedCategoryFilter.CategoryId;
+        return _categoryService.IsSameOrDescendant(task.CategoryId, SelectedCategoryFilter.CategoryId);
     }
 
     [RelayCommand]

@@ -48,7 +48,7 @@ public sealed class TestReportService : ITestReportService
             _ => record.Target.ToString()
         };
 
-        var categoryName = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.Name;
+        var categoryName = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.DisplayName;
         var categorySuffix = string.IsNullOrWhiteSpace(categoryName) ? "" : $" &middot; {Html(categoryName)}";
 
         sb.Append("<div class=\"header\">\n");

@@ -1,4 +1,4 @@
-﻿using AT.App.Models;
+using AT.App.Models;
 using AT.App.Services;
 using AT.Core.Models;
 using AT.Infrastructure;
@@ -426,13 +426,454 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private bool newCategoryIsMobile;
 
+    // ---------------- Export / import (.atexport) ----------------
+
+    private readonly ITransferService _transferService;
+
+    [ObservableProperty]
+    private bool exportTests = true;
+
+    [ObservableProperty]
+    private bool exportPacks = true;
+
+    [ObservableProperty]
+    private bool exportMacros = true;
+
+    [RelayCommand]
+    private async Task ExportDataAsync()
+    {
+        if (!ExportTests && !ExportPacks && !ExportMacros)
+        {
+            _notificationService.Show("Jelölj ki legalább egy elemtípust az exportáláshoz.", NotificationType.Warning);
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Exportálás",
+            Filter = "AT Studio export (*.atexport)|*.atexport",
+            DefaultExt = ".atexport",
+            FileName = $"AT-Studio-export-{DateTime.Now:yyyyMMdd}.atexport"
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var result = await _transferService.ExportAsync(dialog.FileName, new TransferOptions(ExportTests, ExportPacks, ExportMacros));
+            var message = $"Exportálva: {result.Tests} teszt, {result.Packs} csomag, {result.Macros} makró, {result.Categories} kategória.";
+            if (result.SecretsCleared > 0)
+                message += $" {result.SecretsCleared} titkos változó értéke nem került az exportba — az importált tesztben újra meg kell adni.";
+            _notificationService.Show(message, NotificationType.Success);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"Az exportálás nem sikerült: {ex.Message}", NotificationType.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportDataAsync()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Importálás",
+            Filter = "AT Studio export (*.atexport)|*.atexport|Minden fájl|*.*"
+        };
+        if (dialog.ShowDialog() != true)
+            return;
+
+        try
+        {
+            var result = await _transferService.ImportAsync(dialog.FileName);
+            ReloadCategories();
+
+            var message = $"Importálva: {result.Tests} teszt, {result.Packs} csomag, {result.Macros} makró; kategória: {result.CategoriesAdded} új, {result.CategoriesReused} már létezett.";
+            if (result.Renamed > 0)
+                message += $" {result.Renamed} elem nevéhez (2), (3) … jelölés került, mert már volt ilyen nevű.";
+            if (result.Problems.Count > 0)
+                message += $" Kihagyva: {string.Join("; ", result.Problems.Take(3))}{(result.Problems.Count > 3 ? " …" : "")}";
+
+            _notificationService.Show(message, result.Problems.Count > 0 ? NotificationType.Warning : NotificationType.Success);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"Az importálás nem sikerült: {ex.Message}", NotificationType.Error);
+        }
+    }
+
+    // ---------------- Oszlopos nézet: Főkategória › Alkategória › Csoport ----------------
+
+    public ObservableCollection<CategoryRow> MainCategories { get; } = new();
+    public ObservableCollection<CategoryRow> SubCategories { get; } = new();
+    public ObservableCollection<CategoryRow> GroupCategories { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedMain), nameof(SubColumnTitle))]
+    private CategoryRow? selectedMain;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedSub), nameof(GroupColumnTitle))]
+    private CategoryRow? selectedSub;
+
+    [ObservableProperty]
+    private CategoryRow? selectedGroup;
+
+    [ObservableProperty]
+    private string newMainName = "";
+
+    [ObservableProperty]
+    private string newSubName = "";
+
+    [ObservableProperty]
+    private string newGroupName = "";
+
+    // Az új elem platformjai — alapból mindhárom be van jelölve, függetlenül a kijelölt kategóriától.
+    [ObservableProperty] private bool newMainWeb = true;
+    [ObservableProperty] private bool newMainDesktop = true;
+    [ObservableProperty] private bool newMainMobile = true;
+    [ObservableProperty] private bool newSubWeb = true;
+    [ObservableProperty] private bool newSubDesktop = true;
+    [ObservableProperty] private bool newSubMobile = true;
+    [ObservableProperty] private bool newGroupWeb = true;
+    [ObservableProperty] private bool newGroupDesktop = true;
+    [ObservableProperty] private bool newGroupMobile = true;
+
+    private void ApplySubDefaults()
+    {
+        NewSubWeb = true;
+        NewSubDesktop = true;
+        NewSubMobile = true;
+    }
+
+    private void ApplyGroupDefaults()
+    {
+        NewGroupWeb = true;
+        NewGroupDesktop = true;
+        NewGroupMobile = true;
+    }
+
+    private static List<AutomationTarget> ToTargets(bool web, bool desktop, bool mobile)
+    {
+        var list = new List<AutomationTarget>();
+        if (web) list.Add(AutomationTarget.Web);
+        if (desktop) list.Add(AutomationTarget.Desktop);
+        if (mobile) list.Add(AutomationTarget.Android);
+        return list;
+    }
+
+    public bool HasSelectedMain => SelectedMain is not null;
+    public bool HasSelectedSub => SelectedSub is not null;
+
+    public string SubColumnTitle => SelectedMain is null ? "Alkategória" : $"Alkategória · {SelectedMain.Name}";
+    public string GroupColumnTitle => SelectedSub is null ? "Csoport" : $"Csoport · {SelectedSub.Name}";
+
+    private bool _syncingColumns;
+
+    partial void OnSelectedMainChanged(CategoryRow? value)
+    {
+        if (_syncingColumns) return;
+        _syncingColumns = true;
+        try
+        {
+            FillChildren(SubCategories, value);
+            SelectedSub = null;
+            FillChildren(GroupCategories, null);
+            SelectedGroup = null;
+        }
+        finally { _syncingColumns = false; }
+        SelectedCategory = value;
+        ApplySubDefaults();
+    }
+
+    partial void OnSelectedSubChanged(CategoryRow? value)
+    {
+        if (_syncingColumns) return;
+        _syncingColumns = true;
+        try
+        {
+            FillChildren(GroupCategories, value);
+            SelectedGroup = null;
+        }
+        finally { _syncingColumns = false; }
+        SelectedCategory = value ?? SelectedMain;
+        ApplyGroupDefaults();
+    }
+
+    partial void OnSelectedGroupChanged(CategoryRow? value)
+    {
+        if (_syncingColumns) return;
+        SelectedCategory = value ?? SelectedSub ?? SelectedMain;
+    }
+
+    private void FillChildren(ObservableCollection<CategoryRow> target, CategoryRow? parent)
+    {
+        target.Clear();
+        if (parent is null) return;
+        foreach (var row in Categories.Where(r => r.ParentIdOrNull == parent.Id))
+            target.Add(row);
+    }
+
+    /// <summary>Újraépíti a három oszlopot, és a megadott kategóriára (és annak szüleire) állítja a kijelölést.</summary>
+    private void RefreshColumns(string? selectId)
+    {
+        var chain = new List<CategoryRow>();
+        var row = selectId is null ? null : Categories.FirstOrDefault(r => r.Id == selectId);
+        while (row is not null && chain.Count < 3)
+        {
+            chain.Insert(0, row);
+            var parentId = row.ParentIdOrNull;
+            row = parentId is null ? null : Categories.FirstOrDefault(r => r.Id == parentId);
+        }
+
+        _syncingColumns = true;
+        try
+        {
+            MainCategories.Clear();
+            foreach (var r in Categories.Where(r => r.Depth == 0))
+                MainCategories.Add(r);
+
+            var main = chain.ElementAtOrDefault(0);
+            var sub = chain.ElementAtOrDefault(1);
+            var group = chain.ElementAtOrDefault(2);
+
+            FillChildren(SubCategories, main);
+            FillChildren(GroupCategories, sub);
+
+            SelectedMain = main;
+            SelectedSub = sub;
+            SelectedGroup = group;
+            SelectedCategory = group ?? sub ?? main;
+        }
+        finally { _syncingColumns = false; }
+
+        ApplySubDefaults();
+        ApplyGroupDefaults();
+    }
+
+    [RelayCommand]
+    private async Task AddMainItemAsync()
+    {
+        if (await AddColumnItemAsync(NewMainName, null, ToTargets(NewMainWeb, NewMainDesktop, NewMainMobile)))
+        {
+            NewMainName = "";
+            NewMainWeb = NewMainDesktop = NewMainMobile = true;
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddSubItemAsync()
+    {
+        if (SelectedMain is not null && await AddColumnItemAsync(NewSubName, SelectedMain, ToTargets(NewSubWeb, NewSubDesktop, NewSubMobile)))
+        {
+            NewSubName = "";
+            ApplySubDefaults();
+        }
+    }
+
+    [RelayCommand]
+    private async Task AddGroupItemAsync()
+    {
+        if (SelectedSub is not null && await AddColumnItemAsync(NewGroupName, SelectedSub, ToTargets(NewGroupWeb, NewGroupDesktop, NewGroupMobile)))
+        {
+            NewGroupName = "";
+            ApplyGroupDefaults();
+        }
+    }
+
+    private async Task<bool> AddColumnItemAsync(string rawName, CategoryRow? parentRow, List<AutomationTarget> targets)
+    {
+        var name = rawName?.Trim() ?? "";
+        if (name.Length == 0)
+        {
+            _notificationService.Show("Add meg a kategória nevét.", NotificationType.Warning);
+            return false;
+        }
+
+        if (targets.Count == 0)
+        {
+            _notificationService.Show("Jelölj ki legalább egy platformot az új kategóriához.", NotificationType.Warning);
+            return false;
+        }
+
+        TestCategory? parent = null;
+        if (parentRow is not null)
+        {
+            parent = _categoryService.Categories.FirstOrDefault(c => c.Id == parentRow.Id);
+            if (parent is null || parent.Depth >= TestCategory.MaxDepth)
+            {
+                _notificationService.Show("Ennél mélyebb szint nem hozható létre (főkategória › alkategória › csoport).", NotificationType.Warning);
+                return false;
+            }
+        }
+
+        if (_categoryService.Categories.Any(c => c.ParentId == parent?.Id
+                && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            _notificationService.Show("Ezen a szinten már létezik ilyen nevű kategória.", NotificationType.Warning);
+            return false;
+        }
+
+        var category = new TestCategory
+        {
+            Name = name,
+            ParentId = parent?.Id,
+            AllowedTargets = targets
+        };
+        await _categoryService.AddAsync(category);
+
+        _selectCategoryIdAfterLoad = category.Id;
+        LoadCategories();
+        return true;
+    }
+
+    /// <summary>A bal oldali listában kijelölt kategória — ennek szerkesztője látszik jobb oldalon.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedCategory))]
+    private CategoryRow? selectedCategory;
+
+    public bool HasSelectedCategory => SelectedCategory is not null;
+
+    // A lista újratöltése után ezt a kategóriát jelöljük ki újra (új elem létrehozása / szerkesztés után).
+    private string? _selectCategoryIdAfterLoad;
+
+    /// <summary>Az új kategória szülője ("" = főkategória).</summary>
+    [ObservableProperty]
+    private string newCategoryParentId = "";
+
+    public ObservableCollection<CategoryParentOption> NewCategoryParentOptions { get; } = new();
+
+    // Alkategória választásakor a szülő platformjait előre bejelöljük (ha még nincs semmi kijelölve).
+    partial void OnNewCategoryParentIdChanged(string value)
+    {
+        if (string.IsNullOrEmpty(value) || NewCategoryIsWeb || NewCategoryIsDesktop || NewCategoryIsMobile)
+            return;
+
+        var parent = _categoryService.Categories.FirstOrDefault(c => c.Id == value);
+        if (parent is null)
+            return;
+
+        NewCategoryIsWeb = parent.AllowedTargets.Contains(AutomationTarget.Web);
+        NewCategoryIsDesktop = parent.AllowedTargets.Contains(AutomationTarget.Desktop);
+        NewCategoryIsMobile = parent.AllowedTargets.Contains(AutomationTarget.Android);
+    }
+
+    /// <summary>Szülő-választó lista: "(Főkategória)" + az összes kategória teljes neve; a megadott kategória
+    /// és az alkategóriái nem választhatók (ne lehessen kört csinálni).</summary>
+    internal IReadOnlyList<CategoryParentOption> BuildParentOptions(string? excludeId)
+    {
+        var options = new List<CategoryParentOption> { new("", "(Főkategória)") };
+
+        // Az áthelyezett kategória saját alfájának magassága: úgy kell elhelyezni, hogy a legmélyebb eleme se lépje túl a 3 szintet.
+        var height = 0;
+        if (excludeId is not null)
+        {
+            var self = _categoryService.Categories.FirstOrDefault(c => c.Id == excludeId);
+            if (self is not null)
+            {
+                foreach (var c in _categoryService.Categories)
+                    if (_categoryService.IsSameOrDescendant(c.Id, excludeId))
+                        height = Math.Max(height, c.Depth - self.Depth);
+            }
+        }
+
+        foreach (var category in _categoryService.Categories)
+        {
+            if (excludeId is not null && _categoryService.IsSameOrDescendant(category.Id, excludeId))
+                continue;
+
+            if (category.Depth + 1 + height > TestCategory.MaxDepth)
+                continue;
+
+            options.Add(new CategoryParentOption(category.Id, category.DisplayName));
+        }
+
+        return options;
+    }
+
+    internal void ReloadCategories() => LoadCategories();
+
+    // Az összecsukott főkategóriák azonosítói — a lista újratöltésekor is megmaradnak.
+    private readonly HashSet<string> _collapsedCategoryIds = new();
+
+    internal bool IsCategoryCollapsed(string id) => _collapsedCategoryIds.Contains(id);
+
+    internal void SetCategoryExpanded(string id, bool expanded)
+    {
+        if (expanded) _collapsedCategoryIds.Remove(id);
+        else _collapsedCategoryIds.Add(id);
+
+        RefreshTreeVisibility();
+    }
+
+    /// <summary>Egy sor csak akkor látszik, ha egyik felmenője sincs összecsukva.</summary>
+    internal void RefreshTreeVisibility()
+    {
+        var byId = Categories.ToDictionary(r => r.Id);
+        foreach (var row in Categories)
+        {
+            var visible = true;
+            var parentId = row.ParentIdOrNull;
+            var guard = 0;
+            while (parentId is not null && guard++ < 64 && byId.TryGetValue(parentId, out var parent))
+            {
+                if (!parent.IsExpanded)
+                {
+                    visible = false;
+                    break;
+                }
+
+                parentId = parent.ParentIdOrNull;
+            }
+
+            row.IsRowVisible = visible;
+        }
+    }
+
+    /// <summary>Alkategória létrehozása a megadott sor alá; a szülő platformjait örökli.</summary>
+    internal async Task AddSubcategoryAsync(CategoryRow parentRow)
+    {
+        var name = parentRow.NewChildName?.Trim() ?? "";
+        if (name.Length == 0)
+        {
+            _notificationService.Show("Add meg az alkategória nevét.", NotificationType.Warning);
+            return;
+        }
+
+        var parent = _categoryService.Categories.FirstOrDefault(c => c.Id == parentRow.Id);
+        if (parent is null)
+            return;
+
+        if (_categoryService.Categories.Any(c => c.ParentId == parent.Id
+                && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            _notificationService.Show("Ezen a szinten már létezik ilyen nevű kategória.", NotificationType.Warning);
+            return;
+        }
+
+        var child = new TestCategory
+        {
+            Name = name,
+            ParentId = parent.Id,
+            AllowedTargets = new List<AutomationTarget>(parent.AllowedTargets)
+        };
+        await _categoryService.AddAsync(child);
+
+        _collapsedCategoryIds.Remove(parent.Id);
+        _selectCategoryIdAfterLoad = child.Id;
+        LoadCategories();
+        _notificationService.Show("Alkategória létrehozva.", NotificationType.Success);
+    }
+
     public SettingsViewModel(
         ISettingsService settingsService,
         INotificationService notificationService,
         IThemeService themeService,
         IEmailNotificationService emailNotificationService,
-        ITestCategoryService categoryService)
+        ITestCategoryService categoryService,
+        ITransferService transferService)
     {
+        _transferService = transferService;
         _settingsService = settingsService;
         _notificationService = notificationService;
         _themeService = themeService;
@@ -449,11 +890,25 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void LoadCategories()
     {
+        var keepSelectedId = _selectCategoryIdAfterLoad ?? SelectedCategory?.Id;
+        _selectCategoryIdAfterLoad = null;
+
         Categories.Clear();
-        foreach (var category in _categoryService.Categories.OrderBy(c => c.Name))
+        foreach (var category in _categoryService.Categories)
             Categories.Add(new CategoryRow(category, this));
 
+
+        NewCategoryParentOptions.Clear();
+        foreach (var option in BuildParentOptions(null))
+            NewCategoryParentOptions.Add(option);
+
+        foreach (var row in Categories)
+            row.ChildCount = _categoryService.Categories.Count(c => c.ParentId == row.Id);
+
+        RefreshTreeVisibility();
+
         OnPropertyChanged(nameof(HasCategories));
+        RefreshColumns(keepSelectedId);
     }
 
     [RelayCommand]
@@ -465,9 +920,11 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        if (_categoryService.Categories.Any(c => string.Equals(c.Name, NewCategoryName.Trim(), StringComparison.OrdinalIgnoreCase)))
+        var newParentId = string.IsNullOrEmpty(NewCategoryParentId) ? null : NewCategoryParentId;
+        if (_categoryService.Categories.Any(c => c.ParentId == newParentId
+                && string.Equals(c.Name, NewCategoryName.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
-            _notificationService.Show("Már létezik ilyen nevű kategória.", NotificationType.Warning);
+            _notificationService.Show("Ezen a szinten már létezik ilyen nevű kategória.", NotificationType.Warning);
             return;
         }
 
@@ -478,18 +935,20 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         if (targets.Count == 0)
         {
-            _notificationService.Show("Válassz ki legalább egy platformot a kategóriához.", NotificationType.Warning);
-            return;
+            // Alapértelmezés: minden platform; a kijelölés után a jobb oldali szerkesztőben módosítható.
+            targets.AddRange(new[] { AutomationTarget.Web, AutomationTarget.Desktop, AutomationTarget.Android });
         }
 
-        var category = new TestCategory { Name = NewCategoryName.Trim(), AllowedTargets = targets };
+        var category = new TestCategory { Name = NewCategoryName.Trim(), ParentId = newParentId, AllowedTargets = targets };
         await _categoryService.AddAsync(category);
+        _selectCategoryIdAfterLoad = category.Id;
         LoadCategories();
 
         NewCategoryName = "";
         NewCategoryIsWeb = false;
         NewCategoryIsDesktop = false;
         NewCategoryIsMobile = false;
+        NewCategoryParentId = "";
 
         _notificationService.Show("Kategória létrehozva.", NotificationType.Success);
     }
@@ -518,8 +977,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
 
         await _categoryService.DeleteAsync(row.Id);
-        Categories.Remove(row);
-        OnPropertyChanged(nameof(HasCategories));
+        LoadCategories();
 
         _notificationService.Show("Kategória törölve.", NotificationType.Info);
     }
@@ -803,13 +1261,93 @@ public sealed partial class CategoryRow : ObservableObject
     private string name;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlatformSummary))]
     private bool isWeb;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlatformSummary))]
     private bool isDesktop;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlatformSummary))]
     private bool isMobile;
+
+    /// <summary>Rövid platform-összefoglaló a listához, pl. "Web · Desktop".</summary>
+    public string PlatformSummary
+    {
+        get
+        {
+            var parts = new List<string>();
+            if (IsWeb) parts.Add("Web");
+            if (IsDesktop) parts.Add("Desktop");
+            if (IsMobile) parts.Add("Mobil");
+            return string.Join(" · ", parts);
+        }
+    }
+
+    /// <summary>A szülő kategória azonosítója ("" = főkategória).</summary>
+    [ObservableProperty]
+    private string parentId;
+
+    /// <summary>Választható szülők (önmaga és az alkategóriái nélkül).</summary>
+    public IReadOnlyList<CategoryParentOption> ParentOptions { get; }
+
+    /// <summary>Behúzás a fa-szint szerint.</summary>
+    public System.Windows.Thickness Indent { get; }
+
+    public int Depth { get; }
+
+    public bool HasParent => Depth > 0;
+
+    public string? ParentIdOrNull => string.IsNullOrEmpty(ParentId) ? null : ParentId;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChildren), nameof(ChildCountText))]
+    private int childCount;
+
+    public bool HasChildren => ChildCount > 0;
+
+    public string ChildCountText => ChildCount == 1 ? "1 alkategória" : $"{ChildCount} alkategória";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExpanderGlyph))]
+    private bool isExpanded = true;
+
+    public string ExpanderGlyph => IsExpanded ? "▾" : "▸";
+
+    partial void OnIsExpandedChanged(bool value) => _owner.SetCategoryExpanded(Id, value);
+
+    [ObservableProperty]
+    private bool isRowVisible = true;
+
+    [ObservableProperty]
+    private bool isMoving;
+
+    [ObservableProperty]
+    private bool isAddingChild;
+
+    [ObservableProperty]
+    private string newChildName = "";
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
+
+    [RelayCommand]
+    private void ToggleMove() => IsMoving = !IsMoving;
+
+    [RelayCommand]
+    private void StartAddChild()
+    {
+        NewChildName = "";
+        IsAddingChild = true;
+        IsExpanded = true;
+    }
+
+    [RelayCommand]
+    private void CancelAddChild() => IsAddingChild = false;
+
+    [RelayCommand]
+    private async Task ConfirmAddChildAsync() => await _owner.AddSubcategoryAsync(this);
 
     public CategoryRow(TestCategory category, SettingsViewModel owner)
     {
@@ -817,12 +1355,18 @@ public sealed partial class CategoryRow : ObservableObject
         _owner = owner;
 
         name = category.Name;
+        parentId = category.ParentId ?? "";
+        ParentOptions = owner.BuildParentOptions(category.Id);
+        Indent = new System.Windows.Thickness(category.Depth * 28, 0, 0, 0);
+        Depth = category.Depth;
+        isExpanded = !owner.IsCategoryCollapsed(category.Id);
         isWeb = category.AllowedTargets.Contains(AutomationTarget.Web);
         isDesktop = category.AllowedTargets.Contains(AutomationTarget.Desktop);
         isMobile = category.AllowedTargets.Contains(AutomationTarget.Android);
     }
 
     partial void OnNameChanged(string value) => _ = PersistAsync();
+    partial void OnParentIdChanged(string value) => _ = MoveAsync();
     partial void OnIsWebChanged(bool value) => _ = PersistWithGuardAsync(AutomationTarget.Web, value);
     partial void OnIsDesktopChanged(bool value) => _ = PersistWithGuardAsync(AutomationTarget.Desktop, value);
     partial void OnIsMobileChanged(bool value) => _ = PersistWithGuardAsync(AutomationTarget.Android, value);
@@ -848,6 +1392,14 @@ public sealed partial class CategoryRow : ObservableObject
         await PersistAsync();
     }
 
+    // Szülő-váltás: mentés után az egész lista újrarendeződik (a sor új helyére kerül a fában).
+    private async Task MoveAsync()
+    {
+        _category.ParentId = string.IsNullOrEmpty(ParentId) ? null : ParentId;
+        await _owner.UpdateCategoryAsync(_category);
+        _owner.ReloadCategories();
+    }
+
     private async Task PersistAsync()
     {
         _category.Name = Name;
@@ -860,4 +1412,11 @@ public sealed partial class CategoryRow : ObservableObject
 
         await _owner.UpdateCategoryAsync(_category);
     }
+}
+
+/// <summary>Egy elem a kategória szülő-választó listában (Id "" = főkategória).</summary>
+public sealed record CategoryParentOption(string Id, string Label)
+{
+    // A ComboBox kiválasztott (nem legördített) állapota a ToString()-et mutatja — csak a címke kell.
+    public override string ToString() => Label;
 }

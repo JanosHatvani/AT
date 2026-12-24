@@ -14,7 +14,20 @@ public sealed class TestCategory
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
 
+    /// <summary>A kategória saját neve (alkategóriánál csak a név, a szülő nélkül).</summary>
     public string Name { get; set; } = "";
+
+    /// <summary>A szülő kategória azonosítója; null = főkategória.</summary>
+    public string? ParentId { get; set; }
+
+    /// <summary>Teljes név a szülőkkel, pl. "Számlázás › Bejövő". A szolgáltatás tölti ki betöltéskor és
+    /// minden módosítás után, nem kerül a fájlba. Ezt kell megjeleníteni mindenhol (választók, riport, szűrők).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DisplayName { get; set; } = "";
+
+    /// <summary>Hányadik szinten van a fában (0 = főkategória).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Depth { get; set; }
 
     /// <summary>Mely platformokon (Web/Desktop/Android) választható ez a kategória a teszt
     /// létrehozásakor. Legalább egy elemet kell tartalmaznia.</summary>
@@ -26,7 +39,10 @@ public sealed class TestCategory
     /// elem ToString()-ját használja — enélkül a felülírás nélkül a teljes típusnév
     /// ("AT.Infrastructure.TestCategory") jelenne meg a mezőben kiválasztás után.
     /// </summary>
-    public override string ToString() => Name;
+    public override string ToString() => string.IsNullOrEmpty(DisplayName) ? Name : DisplayName;
+
+    /// <summary>A legmélyebb szint indexe: 0 = főkategória, 1 = alkategória, 2 = csoport (összesen 3 szint).</summary>
+    public const int MaxDepth = 2;
 }
 
 public interface ITestCategoryService
@@ -44,6 +60,10 @@ public interface ITestCategoryService
     /// <summary>Az adott platformon választható kategóriák — ezt használja a Web/Desktop/Mobil
     /// nézetek kategória-választója, illetve az Ütemezett feladatok/Előzmények szűrője.</summary>
     IReadOnlyList<TestCategory> GetCategoriesForTarget(AutomationTarget target);
+
+    /// <summary>Igaz, ha a kategória maga az ancestorId, vagy annak (bármilyen mélységű) alkategóriája.
+    /// A szűrők így a főkategória választásakor az alkategóriák elemeit is mutatják.</summary>
+    bool IsSameOrDescendant(string? categoryId, string ancestorId);
 }
 
 /// <summary>
@@ -106,8 +126,92 @@ public sealed class TestCategoryService : ITestCategoryService
                 Name = "Általános",
                 AllowedTargets = new List<AutomationTarget> { AutomationTarget.Web, AutomationTarget.Desktop, AutomationTarget.Android }
             });
+            Rebuild();
             await SaveAsync();
+            return;
         }
+
+        Rebuild();
+    }
+
+    /// <summary>Rendbe teszi a fát: érvénytelen/ciklikus szülőket főkategóriává alakít, fa-sorrendbe rendezi a listát
+    /// (szülő, alatta a gyerekei, testvérek között névsorban), és kitölti a DisplayName/Depth értékeket.</summary>
+    private void Rebuild()
+    {
+        foreach (var category in _categories)
+            if (string.IsNullOrWhiteSpace(category.ParentId))
+                category.ParentId = null;
+
+        var byId = new Dictionary<string, TestCategory>();
+        foreach (var category in _categories)
+            byId.TryAdd(category.Id, category);
+
+        foreach (var category in _categories)
+        {
+            if (category.ParentId is not null && (category.ParentId == category.Id || !byId.ContainsKey(category.ParentId)))
+                category.ParentId = null;
+        }
+
+        foreach (var category in _categories)
+        {
+            var seen = new HashSet<string> { category.Id };
+            var parentId = category.ParentId;
+            while (parentId is not null)
+            {
+                if (!seen.Add(parentId))
+                {
+                    category.ParentId = null;
+                    break;
+                }
+
+                parentId = byId.TryGetValue(parentId, out var parent) ? parent.ParentId : null;
+            }
+        }
+
+        var ordered = new List<TestCategory>(_categories.Count);
+
+        // Legfeljebb 3 szint (MaxDepth). Ennél mélyebb (régi vagy importált) elemek a legmélyebb megengedett
+        // szintre kerülnek, ugyanazon szülő alá, hogy semmi ne vesszen el.
+        void Walk(string? origParentId, string? effParentId, int effDepth, string prefix)
+        {
+            var children = _categories
+                .Where(c => c.ParentId == origParentId)
+                .OrderBy(c => c.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+
+            foreach (var category in children)
+            {
+                category.ParentId = effParentId;
+                category.Depth = effDepth;
+                category.DisplayName = prefix + category.Name;
+                ordered.Add(category);
+
+                if (effDepth < TestCategory.MaxDepth)
+                    Walk(category.Id, category.Id, effDepth + 1, category.DisplayName + " › ");
+                else
+                    Walk(category.Id, effParentId, effDepth, prefix);
+            }
+        }
+
+        Walk(null, null, 0, "");
+
+        _categories.Clear();
+        _categories.AddRange(ordered);
+    }
+
+    public bool IsSameOrDescendant(string? categoryId, string ancestorId)
+    {
+        var current = categoryId;
+        var guard = 0;
+        while (!string.IsNullOrEmpty(current) && guard++ < 64)
+        {
+            if (current == ancestorId)
+                return true;
+
+            current = _categories.FirstOrDefault(c => c.Id == current)?.ParentId;
+        }
+
+        return false;
     }
 
     public async Task SaveAsync()
@@ -120,6 +224,7 @@ public sealed class TestCategoryService : ITestCategoryService
     public async Task AddAsync(TestCategory category)
     {
         _categories.Add(category);
+        Rebuild();
         await SaveAsync();
     }
 
@@ -131,12 +236,22 @@ public sealed class TestCategoryService : ITestCategoryService
         else
             _categories.Add(category);
 
+        Rebuild();
         await SaveAsync();
     }
 
     public async Task DeleteAsync(string id)
     {
+        var removed = _categories.FirstOrDefault(c => c.Id == id);
+        if (removed is not null)
+        {
+            // Az alkategóriák eggyel feljebb kerülnek (a törölt szülőjéhez), nem vesznek el.
+            foreach (var child in _categories.Where(c => c.ParentId == id))
+                child.ParentId = removed.ParentId;
+        }
+
         _categories.RemoveAll(c => c.Id == id);
+        Rebuild();
         await SaveAsync();
     }
 

@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using AT.App.Models;
@@ -161,7 +161,7 @@ public sealed partial class SavedTestsViewModel : ObservableObject
     {
         var category = string.IsNullOrWhiteSpace(info.CategoryId)
             ? null
-            : _categoryService.Categories.FirstOrDefault(c => c.Id == info.CategoryId)?.Name;
+            : _categoryService.Categories.FirstOrDefault(c => c.Id == info.CategoryId)?.DisplayName;
 
         var steps = info.Steps.Select((s, index) => new SavedStepItem
         {

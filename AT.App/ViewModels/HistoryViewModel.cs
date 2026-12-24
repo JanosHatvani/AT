@@ -75,8 +75,8 @@ public sealed partial class HistoryViewModel : ObservableObject
             _ => _categoryService.Categories
         };
 
-        foreach (var category in relevantCategories.OrderBy(c => c.Name))
-            AvailableCategoryFilters.Add(new CategoryFilterOption(category.Id, category.Name));
+        foreach (var category in relevantCategories)
+            AvailableCategoryFilters.Add(new CategoryFilterOption(category.Id, category.DisplayName));
 
         SelectedCategoryFilter = AvailableCategoryFilters.FirstOrDefault(c => c.CategoryId == previousSelectionId)
             ?? CategoryFilterOption.AllOption;
@@ -98,7 +98,7 @@ public sealed partial class HistoryViewModel : ObservableObject
         if (SelectedCategoryFilter is null || SelectedCategoryFilter.CategoryId is null)
             return true;
 
-        return record.CategoryId == SelectedCategoryFilter.CategoryId;
+        return _categoryService.IsSameOrDescendant(record.CategoryId, SelectedCategoryFilter.CategoryId);
     }
 
     private void ApplyFilter()
@@ -107,7 +107,7 @@ public sealed partial class HistoryViewModel : ObservableObject
 
         foreach (var record in _allRecords.Where(MatchesFilter))
         {
-            var categoryLabel = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.Name ?? "Kategória nélkül";
+            var categoryLabel = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.DisplayName ?? "Kategória nélkül";
             Runs.Add(new TestRunSummaryRow(record, categoryLabel));
         }
 

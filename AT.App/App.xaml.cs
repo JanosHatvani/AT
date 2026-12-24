@@ -33,6 +33,7 @@ public partial class App : Application
         services.AddSingleton<IPackRunService, PackRunService>();
         services.AddSingleton<IStepRerunService, StepRerunService>();
         services.AddSingleton<IMacroService, MacroService>();
+        services.AddSingleton<ITransferService, TransferService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
         services.AddSingleton<AT.Infrastructure.ITestReportService, AT.Infrastructure.TestReportService>();
         services.AddSingleton<AT.Infrastructure.ITestCategoryService, AT.Infrastructure.TestCategoryService>();
