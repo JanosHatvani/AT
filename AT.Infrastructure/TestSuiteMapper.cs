@@ -141,6 +141,12 @@ public sealed class TestStepDto
     [XmlAttribute("continueOnError")]
     public bool ContinueOnError { get; set; }
 
+    /// <summary>Várt hiba: a lépésnek hibára kell futnia (lásd TestStep.ExpectFailure).</summary>
+    [XmlAttribute("expectFailure")]
+    public bool ExpectFailure { get; set; }
+
+    public bool ShouldSerializeExpectFailure() => ExpectFailure;
+
     [XmlAttribute("skip")]
     public bool Skip { get; set; }
 
@@ -267,6 +273,7 @@ public static class TestSuiteMapper
         FallbackLocator = step.FallbackLocator,
         FallbackLocatorType = step.FallbackLocatorType,
         ContinueOnError = step.ContinueOnError,
+        ExpectFailure = step.ExpectFailure,
         Skip = step.Skip,
         Label = step.Label,
         OnSuccessGoToLabel = step.OnSuccessGoToLabel,
@@ -293,6 +300,7 @@ public static class TestSuiteMapper
         FallbackLocator = dto.FallbackLocator,
         FallbackLocatorType = dto.FallbackLocatorType,
         ContinueOnError = dto.ContinueOnError,
+        ExpectFailure = dto.ExpectFailure,
         Skip = dto.Skip,
         Label = dto.Label,
         OnSuccessGoToLabel = dto.OnSuccessGoToLabel,

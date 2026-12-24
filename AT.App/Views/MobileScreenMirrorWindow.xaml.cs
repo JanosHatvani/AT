@@ -19,6 +19,12 @@ public partial class MobileScreenMirrorWindow : Window
     private System.Windows.Point? _pointerDownPosition;
     private DateTime _pointerDownTime;
 
+    // Shift lenyomva a kattintáskor = koordinátás koppintás (elem-feloldás nélkül).
+    private bool _pointerDownWithShift;
+
+    // A görgő több "kattanást" küld egy mozdulatra — egy nagyítás/kicsinyítés lépés legyen belőle.
+    private DateTime _lastPinchTime = DateTime.MinValue;
+
     public MobileScreenMirrorWindow()
     {
         InitializeComponent();
@@ -54,6 +60,7 @@ public partial class MobileScreenMirrorWindow : Window
 
         _pointerDownPosition = new System.Windows.Point(relativeX, relativeY);
         _pointerDownTime = DateTime.UtcNow;
+        _pointerDownWithShift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         Mouse.Capture(image);
     }
 
@@ -91,16 +98,45 @@ public partial class MobileScreenMirrorWindow : Window
 
         if (Math.Abs(dx) > swipeThreshold || Math.Abs(dy) > swipeThreshold)
         {
-            var direction = Math.Abs(dx) > Math.Abs(dy)
-                ? (dx > 0 ? "Jobbra" : "Balra")
-                : (dy > 0 ? "Le" : "Fel");
-
-            _ = viewModel.AddRecordedSwipeStep(direction);
+            // Pontos húzás: a tényleges kezdő- és végpont, valamint az időtartam kerül a lépésbe.
+            var durationMs = (int)Math.Clamp((DateTime.UtcNow - downTime).TotalMilliseconds, 120, 1500);
+            _ = viewModel.RecordSwipePointsAsync(down.X, down.Y, relativeX, relativeY, durationMs);
             return;
         }
 
         var isLongPress = (DateTime.UtcNow - downTime).TotalMilliseconds > 500;
+
+        if (_pointerDownWithShift)
+        {
+            // Shift + kattintás: koordinátás koppintás / hosszan nyomás, az elem azonosítása nélkül.
+            _ = viewModel.RecordTapPointAsync(down.X, down.Y, isLongPress);
+            return;
+        }
+
         _ = viewModel.CaptureElementAtAsync(down.X, down.Y, isLongPress);
+    }
+
+    /// <summary>
+    /// Ctrl + egérgörgő a tükrön (csak felvételkor): kétujjas nagyítás (görgetés felfelé) vagy kicsinyítés (lefelé)
+    /// az egér pozíciója körül. Egy mozdulat egy lépés: a görgő gyors egymás utáni kattanásait összevonja.
+    /// </summary>
+    private void ScreenImage_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (DataContext is not MobileTestViewModel { IsRecording: true } viewModel
+            || !Keyboard.Modifiers.HasFlag(ModifierKeys.Control)
+            || sender is not Image { Source: BitmapSource bitmap } image)
+            return;
+
+        e.Handled = true;
+
+        if ((DateTime.UtcNow - _lastPinchTime).TotalMilliseconds < 600)
+            return;
+
+        if (!TryGetRelativePosition(image, bitmap, e, out var relativeX, out var relativeY))
+            return;
+
+        _lastPinchTime = DateTime.UtcNow;
+        _ = viewModel.RecordPinchAsync(open: e.Delta > 0, relativeX, relativeY);
     }
 
     /// <summary>Ugyanaz a letterbox-korrekciós logika, mint korábban is: a kép

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using AT.Core.Assertions;
 using AT.Core.Contracts;
@@ -1232,9 +1232,172 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
                 driver.PressKeyCode(4);
                 return null;
 
+            case MobileStepAction.TapPoint:
+            {
+                var n = ParseRelativeNumbers(step.Value, 2, "Koppintás");
+                TouchHold(driver, n[0], n[1], 60);
+                return null;
+            }
+
+            case MobileStepAction.LongPressPoint:
+            {
+                var n = ParseRelativeNumbers(step.Value, 2, "Hosszan nyomás");
+                TouchHold(driver, n[0], n[1], n.Length > 2 ? (int)Math.Clamp(n[2], 300, 5000) : 800);
+                return null;
+            }
+
+            case MobileStepAction.SwipePoints:
+            {
+                var n = ParseRelativeNumbers(step.Value, 4, "Húzás");
+                SwipeBetween(driver, n[0], n[1], n[2], n[3], n.Length > 4 ? (int)Math.Clamp(n[4], 80, 3000) : 300);
+                return null;
+            }
+
+            case MobileStepAction.PinchOpen:
+            case MobileStepAction.PinchClose:
+            {
+                var n = ParseRelativeNumbers(step.Value, 2, "Nagyítás/kicsinyítés");
+                Pinch(driver, n[0], n[1], n.Length > 2 ? n[2] : 40, action == MobileStepAction.PinchOpen);
+                return null;
+            }
+
             default:
                 throw new NotSupportedException($"Ismeretlen művelet: {action}");
         }
+    }
+
+    // ===================== KOORDINÁTÁS GESZTUSOK (a képernyő relatív pontjaival) =====================
+
+    /// <summary>"0.5;0.8;300" → számok. Tizedespont és tizedesvessző is elfogadott, az elválasztó pontosvessző.</summary>
+    private static double[] ParseRelativeNumbers(string? value, int minCount, string what)
+    {
+        var parts = (value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var numbers = new List<double>();
+        foreach (var part in parts)
+        {
+            if (!double.TryParse(part.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var number))
+                throw new InvalidOperationException($"{what}: érvénytelen szám az Értékben: \"{part}\". Formátum: 0.50;0.82 (pontosvesszővel elválasztva).");
+            numbers.Add(number);
+        }
+
+        if (numbers.Count < minCount)
+            throw new InvalidOperationException($"{what}: az Érték legalább {minCount} számot vár, pontosvesszővel elválasztva (pl. 0.50;0.82).");
+
+        return numbers.ToArray();
+    }
+
+    private static (int X, int Y) ToPixels(AndroidDriver driver, double relativeX, double relativeY)
+    {
+        var size = driver.Manage().Window.Size;
+        return ((int)Math.Round(Math.Clamp(relativeX, 0, 1) * (size.Width - 1)),
+                (int)Math.Round(Math.Clamp(relativeY, 0, 1) * (size.Height - 1)));
+    }
+
+    /// <summary>Koppintás (rövid tartás) vagy hosszan nyomás egy ponton.</summary>
+    private static void TouchHold(AndroidDriver driver, double relativeX, double relativeY, int holdMilliseconds)
+    {
+        var (x, y) = ToPixels(driver, relativeX, relativeY);
+        var touch = new OpenQA.Selenium.Interactions.PointerInputDevice(PointerKind.Touch);
+        var seq = new ActionSequence(touch, 0);
+        seq.AddAction(touch.CreatePointerMove(CoordinateOrigin.Viewport, x, y, TimeSpan.Zero));
+        seq.AddAction(touch.CreatePointerDown(OpenQA.Selenium.Interactions.MouseButton.Left));
+        seq.AddAction(touch.CreatePause(TimeSpan.FromMilliseconds(holdMilliseconds)));
+        seq.AddAction(touch.CreatePointerUp(OpenQA.Selenium.Interactions.MouseButton.Left));
+        driver.PerformActions(new List<ActionSequence> { seq });
+    }
+
+    /// <summary>Húzás két megadott pont között, a megadott időtartam alatt.</summary>
+    private static void SwipeBetween(AndroidDriver driver, double x1, double y1, double x2, double y2, int durationMilliseconds)
+    {
+        var (startX, startY) = ToPixels(driver, x1, y1);
+        var (endX, endY) = ToPixels(driver, x2, y2);
+
+        var touch = new OpenQA.Selenium.Interactions.PointerInputDevice(PointerKind.Touch);
+        var seq = new ActionSequence(touch, 0);
+        seq.AddAction(touch.CreatePointerMove(CoordinateOrigin.Viewport, startX, startY, TimeSpan.Zero));
+        seq.AddAction(touch.CreatePointerDown(OpenQA.Selenium.Interactions.MouseButton.Left));
+        seq.AddAction(touch.CreatePointerMove(CoordinateOrigin.Viewport, endX, endY, TimeSpan.FromMilliseconds(durationMilliseconds)));
+        seq.AddAction(touch.CreatePointerUp(OpenQA.Selenium.Interactions.MouseButton.Left));
+        driver.PerformActions(new List<ActionSequence> { seq });
+    }
+
+    /// <summary>Kétujjas nagyítás (széthúzás) vagy kicsinyítés (összehúzás) a megadott pont körül, vízszintes irányban.</summary>
+    private static void Pinch(AndroidDriver driver, double relativeX, double relativeY, double spreadPercent, bool open)
+    {
+        var size = driver.Manage().Window.Size;
+        var (centerX, centerY) = ToPixels(driver, relativeX, relativeY);
+
+        var farOffset = (int)(size.Width * Math.Clamp(spreadPercent, 10, 90) / 100.0 / 2);
+        var nearOffset = Math.Max(12, (int)(size.Width * 0.04));
+        // A két ujj mindig a képernyőn belül maradjon.
+        centerX = Math.Clamp(centerX, farOffset + 2, Math.Max(farOffset + 2, size.Width - farOffset - 2));
+
+        var from = open ? nearOffset : farOffset;
+        var to = open ? farOffset : nearOffset;
+
+        var fingerA = new OpenQA.Selenium.Interactions.PointerInputDevice(PointerKind.Touch, "fingerA");
+        var fingerB = new OpenQA.Selenium.Interactions.PointerInputDevice(PointerKind.Touch, "fingerB");
+        var seqA = new ActionSequence(fingerA, 0);
+        var seqB = new ActionSequence(fingerB, 0);
+
+        seqA.AddAction(fingerA.CreatePointerMove(CoordinateOrigin.Viewport, centerX - from, centerY, TimeSpan.Zero));
+        seqB.AddAction(fingerB.CreatePointerMove(CoordinateOrigin.Viewport, centerX + from, centerY, TimeSpan.Zero));
+        seqA.AddAction(fingerA.CreatePointerDown(OpenQA.Selenium.Interactions.MouseButton.Left));
+        seqB.AddAction(fingerB.CreatePointerDown(OpenQA.Selenium.Interactions.MouseButton.Left));
+        seqA.AddAction(fingerA.CreatePointerMove(CoordinateOrigin.Viewport, centerX - to, centerY, TimeSpan.FromMilliseconds(450)));
+        seqB.AddAction(fingerB.CreatePointerMove(CoordinateOrigin.Viewport, centerX + to, centerY, TimeSpan.FromMilliseconds(450)));
+        seqA.AddAction(fingerA.CreatePointerUp(OpenQA.Selenium.Interactions.MouseButton.Left));
+        seqB.AddAction(fingerB.CreatePointerUp(OpenQA.Selenium.Interactions.MouseButton.Left));
+
+        driver.PerformActions(new List<ActionSequence> { seqA, seqB });
+    }
+
+    /// <summary>
+    /// Felvételkor a tükrön végzett gesztus továbbítása az eszközre. Appium-munkamenettel a lépés ugyanúgy fut le, mint
+    /// futtatáskor; munkamenet nélkül (tisztán ADB) a koppintás, a hosszan nyomás és a húzás küldhető el.
+    /// Igaz, ha az eszköz megkapta a gesztust.
+    /// </summary>
+    public async Task<bool> TryForwardGestureAsync(TestStep step, CancellationToken cancellationToken = default)
+    {
+        var action = Enum.Parse<MobileStepAction>(step.Action);
+
+        if (IsRunning)
+        {
+            await ExecuteStepAsync(step, cancellationToken);
+            return true;
+        }
+
+        if (action is not (MobileStepAction.TapPoint or MobileStepAction.LongPressPoint or MobileStepAction.SwipePoints))
+            return false; // a kétujjas gesztushoz Appium-munkamenet kell
+
+        var adbPath = AndroidSdkLocator.ResolveAdbPath(SdkRootOverride);
+        var (width, height) = await ResolveDeviceScreenSizeAsync(adbPath, cancellationToken);
+        if (width <= 0 || height <= 0)
+            return false;
+
+        var n = ParseRelativeNumbers(step.Value, action == MobileStepAction.SwipePoints ? 4 : 2, "Gesztus");
+        int Px(double v, int max) => (int)Math.Round(Math.Clamp(v, 0, 1) * (max - 1));
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        string arguments;
+        switch (action)
+        {
+            case MobileStepAction.TapPoint:
+                arguments = string.Create(inv, $"shell input tap {Px(n[0], width)} {Px(n[1], height)}");
+                break;
+            case MobileStepAction.LongPressPoint:
+                var hold = n.Length > 2 ? (int)Math.Clamp(n[2], 300, 5000) : 800;
+                arguments = string.Create(inv, $"shell input swipe {Px(n[0], width)} {Px(n[1], height)} {Px(n[0], width)} {Px(n[1], height)} {hold}");
+                break;
+            default:
+                var ms = n.Length > 4 ? (int)Math.Clamp(n[4], 80, 3000) : 300;
+                arguments = string.Create(inv, $"shell input swipe {Px(n[0], width)} {Px(n[1], height)} {Px(n[2], width)} {Px(n[3], height)} {ms}");
+                break;
+        }
+
+        await RunAdbTextAsync(adbPath, arguments, cancellationToken);
+        return true;
     }
 
     // ===================== GESZTUSOK (W3C Actions - stabil, nem "TouchAction") =====================

@@ -288,6 +288,10 @@
                                                     Visibility="{Binding Step.ContinueOnError, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                                 <TextBlock Text="Folytatás hiba esetén" Style="{StaticResource TagBadgeTextStyle}" />
                                             </Border>
+                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}"
+                                                    Visibility="{Binding Step.ExpectFailure, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                                        <TextBlock Text="Várt hiba" Style="{StaticResource TagBadgeTextStyle}" />
+                                            </Border>
                                             <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
                                                     Visibility="{Binding Step.ElementIndex, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
                                                 <TextBlock Style="{StaticResource TagBadgeTextStyle}">
@@ -587,6 +591,7 @@
 </Grid>
 <WrapPanel Margin="0,2,0,6">
 <CheckBox Content="Folytatás hiba esetén" ToolTip="Hiba esetén is folytatódjon a futtatás" IsChecked="{Binding NewContinueOnError}" Margin="0,0,20,0" />
+<CheckBox Content="Várt hiba" ToolTip="A lépésnek hibára kell futnia: hibánál sikeres (zöld), váratlan sikernél hibás (piros)" IsChecked="{Binding NewExpectFailure}" Margin="0,0,20,0" />
 <CheckBox Content="Kihagyás" ToolTip="Kihagyás (ne hajtsa végre a lépést)" IsChecked="{Binding NewSkip}" />
 </WrapPanel>
 <Grid Margin="0,0,0,6">

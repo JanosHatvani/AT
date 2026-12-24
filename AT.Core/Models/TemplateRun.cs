@@ -366,6 +366,7 @@ public sealed class TemplateRun
         TimeoutSeconds = s.TimeoutSeconds,
         WaitStrategy = s.WaitStrategy,
         ContinueOnError = s.ContinueOnError,
+        ExpectFailure = s.ExpectFailure,
         Skip = s.Skip,
         RetryCount = s.RetryCount,
         DelayAfterSeconds = s.DelayAfterSeconds,

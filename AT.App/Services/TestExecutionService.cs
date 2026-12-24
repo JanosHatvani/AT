@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.IO;
 using AT.App.Models;
 using AT.Automation.Desktop;
@@ -145,24 +145,31 @@ public sealed class TestExecutionService : ITestExecutionService
                 var stopwatch = Stopwatch.StartNew();
                 var outcome = await StepRetryExecutor.ExecuteWithRetryAsync(
                     () => MacroRunner.ExecuteAsync(state.Step, target, template, s => ExecuteStepAsync(target, s)),
-                    state.Step.RetryCount);
+                    state.Step.ExpectFailure ? 0 : state.Step.RetryCount);
                 stopwatch.Stop();
 
                 state.Duration = stopwatch.Elapsed;
                 state.AttemptCount = outcome.AttemptCount;
-                var wasSuccess = outcome.Succeeded;
+                // "Várt hiba": a hibára futás a siker, a váratlan siker a hiba.
+                var expectedFailure = state.Step.ExpectFailure && !outcome.Succeeded;
+                var unexpectedSuccess = state.Step.ExpectFailure && outcome.Succeeded;
+                var wasSuccess = state.Step.ExpectFailure ? expectedFailure : outcome.Succeeded;
                 progress.StepFinished(wasSuccess);
 
                 if (wasSuccess)
                 {
                     state.Status = TestStatus.Passed;
-                    state.Message = template.DescribeCapture(state.Step) ?? state.Message;   // "dokszam = BT-00123"
+                    state.Message = expectedFailure
+                        ? $"Várt hiba: {template.Mask(outcome.ErrorMessage)}"
+                        : template.DescribeCapture(state.Step) ?? state.Message;   // "dokszam = BT-00123"
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: false);
                 }
                 else
                 {
                     state.Status = TestStatus.Failed;
-                    state.Message = template.Mask(outcome.ErrorMessage);
+                    state.Message = unexpectedSuccess
+                        ? "Váratlanul sikerült — a lépés hibát várt (Várt hiba jelölés)."
+                        : template.Mask(outcome.ErrorMessage);
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: true);
                 }
 

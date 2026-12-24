@@ -71,6 +71,10 @@ public sealed class TestStep
     /// <summary>Ha true, a lépés hibája nem szakítja meg a futtatást — a lista folytatódik.</summary>
     public bool ContinueOnError { get; set; }
 
+    /// <summary>"Várt hiba": a lépésnek hibára KELL futnia. Ha hibára fut, a lépés sikeresnek (zöldnek) számít és a futás
+    /// folytatódik; ha váratlanul sikerül, hibás (piros). Ilyenkor nincs újrapróbálkozás.</summary>
+    public bool ExpectFailure { get; set; }
+
     /// <summary>Ha true, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.</summary>
     public bool Skip { get; set; }
 
@@ -154,6 +158,7 @@ public sealed class TestStep
         TimeoutSeconds = TimeoutSeconds,
         WaitStrategy = WaitStrategy,
         ContinueOnError = ContinueOnError,
+        ExpectFailure = ExpectFailure,
         Skip = Skip,
         RetryCount = RetryCount,
         DelayAfterSeconds = DelayAfterSeconds,

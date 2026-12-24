@@ -108,6 +108,7 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 - **Várakozás utána (mp):** a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás). Akkor használd, ha nincs olyan elem, amelynek állapotára várhatnál. Ha van (például egy „Betöltés…” felirat, ami eltűnik), jobb a **Várakozás eltűnésre** lépés, mert az azonnal továbbmegy, amint kész. A lépés sorában **Szünet +N mp** jelvény mutatja. A várakozás nem számít bele a lépés futási idejébe.
 - **Tartalék lokátor típusa / Tartalék lokátor:** ha az elsődleges lokátor nem található, ezzel próbálkozik (öngyógyító lépés). Ha a tartalék lokátorral sikerült, figyelmeztetés jelenik meg, hogy érdemes frissíteni az elsődlegest.
 - **Hiba esetén is folytatódjon a futtatás:** a lépés hibája nem állítja le a tesztet.
+- **Várt hiba:** a lépésnek hibára kell futnia. Ha hibára fut, a lépés **sikeresnek (zöldnek)** számít, a sorában „Várt hiba: …" üzenet látszik, és a futás folytatódik. Ha **váratlanul sikerül**, a lépés **hibás (piros)**, és a szokásos hibakezelés érvényes (leállás, vagy a „folytatódjon" / ugrás beállítás szerint). Ilyen lépésnél nincs újrapróbálkozás. Negatív tesztekhez használd (pl. hibás jelszóval a bejelentkezésnek el kell utasítást adnia). A lépés neve mellett „Várt hiba" jelvény látszik. XML-ben: `expectFailure="true"`.
 - **Kihagyás (ne hajtsa végre):** a lépés a listában marad, de futáskor átugorja.
 
 **Folyamat és megjegyzés fül**
@@ -265,6 +266,10 @@ A Mobil modul **Appium (UiAutomator2)** segítségével vezérel Android eszköz
 | Szöveg beírása | Szöveget ír a mezőbe | a szöveg |
 | Mező ürítése | Törli a mező tartalmát | – |
 | Húzás (Swipe) | Képernyő-húzás | irány: Fel, Le, Balra, Jobbra |
+| Koppintás a ponton | Koppintás a képernyő egy pontjára (elem nélkül) | `x;y` (0–1, pl. `0.50;0.82`) |
+| Hosszan nyomás a ponton | Hosszú érintés egy ponton | `x;y` vagy `x;y;ezredmásodperc` (alapból 800) |
+| Húzás (pontos) | Húzás két pont között | `x1;y1;x2;y2` vagy `x1;y1;x2;y2;ezredmásodperc` (alapból 300) |
+| Nagyítás / Kicsinyítés | Kétujjas széthúzás / összehúzás egy pont körül | `x;y` vagy `x;y;százalék` (a képernyő szélességének hány %-áig húzódjon szét, alapból 40) |
 | Görgetés az elemig | Addig görget, míg az elem láthatóvá válik | – |
 | Attribútum kiolvasása | Egy elem tulajdonságát olvassa ki | a tulajdonság neve |
 | Várakozás / láthatóra / megjelenésre / eltűnésre | Az elem állapotára vár | – |
@@ -276,7 +281,11 @@ A Mobil modul **Appium (UiAutomator2)** segítségével vezérel Android eszköz
 ### 8.3. Élő kijelző (tükrözés és elem-kiválasztás)
 
 A **Élő kijelző** ablak az eszköz képernyőjét mutatja. Itt:
-- **Rövid kattintás** a képen = *Kattintás* lépés; **nyomva tartás** (kb. 0,5 mp+) = *Hosszan nyomás*; **egérhúzás** = *Húzás (Swipe)* lépés. Felvételkor ezek lépésként a listába kerülnek.
+- **Rövid kattintás** a képen = *Kattintás* lépés; **nyomva tartás** (kb. 0,5 mp+) = *Hosszan nyomás*; **egérhúzás** = *Húzás (pontos)* lépés a tényleges kezdő- és végponttal és időtartammal. Felvételkor ezek lépésként a listába kerülnek.
+- **Shift + kattintás** = koppintás a képernyő adott pontjára, az elem azonosítása nélkül (*Koppintás a ponton*, Shift + nyomva tartás: *Hosszan nyomás a ponton*). Ha a kattintott ponton nincs azonosítható elem (játék, WebView, egyedi rajzolt felület), a program automatikusan ezt a koordinátás lépést rögzíti.
+- **Ctrl + egérgörgő** = kétujjas **nagyítás** (felfelé) vagy **kicsinyítés** (lefelé) az egér pozíciója körül. Egy mozdulat egy lépés.
+- **Továbbítás az eszközre is:** felvételkor ez a jelölőnégyzet dönti el, hogy a tükrön végzett gesztus a telefonon is megtörténjen-e. Kikapcsolva (alapállapot) csak lépésként rögzül. Appium-munkamenettel minden gesztus továbbítható, munkamenet nélkül (tisztán ADB) a koppintás, a hosszan nyomás és a húzás; a kétujjas gesztushoz munkamenet kell.
+- A koordináták a képernyő méretéhez viszonyított arányok (0–1), így más felbontású eszközön is ugyanoda esnek.
 - Az **Elem-kereső** mód (Használat gomb) a kattintott elem azonosítóit olvassa le anélkül, hogy az eszköznek továbbküldené a kattintást.
 - Szövegbeviteli mezőnél kattints a mezőre, írd be a szöveget az ablakba, és használd a **Szöveg rögzítése** gombot, vagy a **Mező kiürítése** gombot, ha üresre állítanád.
 

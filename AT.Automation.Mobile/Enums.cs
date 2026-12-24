@@ -74,5 +74,22 @@ public enum MobileStepAction
     RunMacro,
 
     /// <summary>Érték mentése változóba: az elem szövegét futás közben egy változóba teszi, amit a következő lépések {{név}} helyőrzővel használhatnak. Érték: "valtozonev" vagy "valtozonev;regex".</summary>
-    StoreText
+    StoreText,
+
+    // ---- Koordinátás gesztusok (a képernyő relatív pontjaival, 0..1; tizedespont, pontosvesszős elválasztás) ----
+
+    /// <summary>Koppintás egy pontra — Érték: "x;y" (pl. 0.50;0.82).</summary>
+    TapPoint,
+
+    /// <summary>Hosszan nyomás egy ponton — Érték: "x;y" vagy "x;y;ezredmásodperc" (alapból 800).</summary>
+    LongPressPoint,
+
+    /// <summary>Húzás két pont között — Érték: "x1;y1;x2;y2" vagy "x1;y1;x2;y2;ezredmásodperc" (alapból 300).</summary>
+    SwipePoints,
+
+    /// <summary>Nagyítás két ujjal (széthúzás) — Érték: "x;y" vagy "x;y;százalék" (a középpont és a képernyő szélességének hány %-áig húzódjon szét; alapból 40).</summary>
+    PinchOpen,
+
+    /// <summary>Kicsinyítés két ujjal (összehúzás) — Érték: mint a PinchOpen.</summary>
+    PinchClose
 }

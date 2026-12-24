@@ -41,6 +41,7 @@
                             <Image Source="{Binding ScreenImage}" Stretch="Uniform"
                                    MouseLeftButtonDown="ScreenImage_MouseLeftButtonDown"
                                    MouseLeftButtonUp="ScreenImage_MouseLeftButtonUp"
+                                   PreviewMouseWheel="ScreenImage_PreviewMouseWheel"
                                    Cursor="{Binding IsPicking, Converter={x:Static conv:PickingCursorConverter.Instance}}" />
                             <TextBlock Text="Nincs kép — indítsd el a tükrözést"
                                        Style="{StaticResource SubtleTextStyle}"
@@ -76,8 +77,13 @@
                     <StackPanel Margin="0,10,0,0"
                                 Visibility="{Binding IsRecording, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                         <TextBlock Text="● Felvétel folyamatban" Foreground="#FF4D4D" Margin="0,0,0,4" FontWeight="SemiBold" />
-                        <TextBlock Text="Rövid kattintás = Kattintás · nyomva tartás (~0,5 mp+) = Hosszan nyomás · húzd az egeret = Húzás (Swipe)"
+                        <TextBlock Text="Rövid kattintás = Kattintás · nyomva tartás (~0,5 mp+) = Hosszan nyomás · húzd az egeret = Húzás (pontos kezdő- és végponttal)"
+                                   Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                        <TextBlock Text="Shift + kattintás = koppintás a pontra (elem nélkül) · Ctrl + egérgörgő = nagyítás / kicsinyítés. Ha a ponton nincs azonosítható elem, a koppintás automatikusan koordinátás lépés lesz."
                                    Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <CheckBox Content="Továbbítás az eszközre is" Margin="0,0,0,10"
+                                  IsChecked="{Binding ForwardGesturesToDevice}"
+                                  ToolTip="Bekapcsolva a tükrön végzett koppintás, húzás és nagyítás a telefonon is megtörténik, nem csak lépésként rögzül. Kapcsold ki, ha a telefont közvetlenül használod." />
                         <TextBlock Text="Szövegbeviteli mezőnél: kattints rá, majd írd be ide a szöveget és rögzítsd, vagy nyomd meg a Mező kiürítése gombot, ha csak üresre akarod állítani."
                                    Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,0,0,6" />
                         <Grid Margin="0,0,0,8">
@@ -134,7 +140,7 @@
             </ScrollViewer>
         </Border>
 
-
+     
         <Border Grid.Row="1" Background="{StaticResource Brush.Surface}"
                 BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,1,0,0"
                 CornerRadius="0,0,8,8" Padding="20,12">

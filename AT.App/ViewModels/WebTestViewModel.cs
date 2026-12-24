@@ -154,6 +154,10 @@ public sealed partial class WebTestViewModel : ObservableObject
     [ObservableProperty]
     private bool newContinueOnError;
 
+    // "Várt hiba": a lépésnek hibára kell futnia (lásd TestStep.ExpectFailure).
+    [ObservableProperty]
+    private bool newExpectFailure;
+
     // Ha be van jelölve, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.
     [ObservableProperty]
     private bool newSkip;
@@ -420,6 +424,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
+            ExpectFailure = NewExpectFailure,
             Skip = NewSkip,
             Label = string.IsNullOrWhiteSpace(NewLabel)
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
@@ -464,6 +469,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
+        NewExpectFailure = row.Step.ExpectFailure;
         NewSkip = row.Step.Skip;
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
@@ -492,6 +498,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
+        NewExpectFailure = false;
         NewSkip = false;
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
@@ -893,6 +900,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             FallbackLocatorType = original.FallbackLocatorType,
             Note = original.Note,
             ContinueOnError = original.ContinueOnError,
+            ExpectFailure = original.ExpectFailure,
             Skip = original.Skip
         };
 
@@ -1059,7 +1067,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 var stopwatch = Stopwatch.StartNew();
                 bool wasSuccess;
 
-                var maxAttempts = Math.Max(1, row.Step.RetryCount + 1);
+                var maxAttempts = row.Step.ExpectFailure ? 1 : Math.Max(1, row.Step.RetryCount + 1);
                 var attempt = 0;
                 string? lastErrorMessage = null;
 
@@ -1071,6 +1079,17 @@ public sealed partial class WebTestViewModel : ObservableObject
                         await AT.App.Services.MacroRunner.ExecuteAsync(row.Step, AutomationTarget.Web, template, s => _driver.ExecuteStepAsync(s));
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
+                        if (row.Step.ExpectFailure)
+                        {
+                            // "Várt hiba": a lépésnek hibára kellett volna futnia, de sikerült — ez hiba.
+                            row.Status = TestStatus.Failed;
+                            row.Message = "Váratlanul sikerült — a lépés hibát várt (Várt hiba jelölés).";
+                            _notificationService.Show($"{row.Step.Name} — váratlanul sikerült, hibát vártunk.", NotificationType.Error);
+                            await CaptureScreenshotIfNeededAsync(row, isFailure: true);
+                            _progress?.StepFinished(false);
+                            wasSuccess = false;
+                            break;
+                        }
                         row.Status = TestStatus.Passed;
                         row.Message = template.DescribeCapture(row.Step) ?? row.Message;   // "dokszam = BT-00123"
                         await CaptureScreenshotIfNeededAsync(row, isFailure: false);
@@ -1100,6 +1119,16 @@ public sealed partial class WebTestViewModel : ObservableObject
 
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
+                        if (row.Step.ExpectFailure)
+                        {
+                            // "Várt hiba": a hiba a lépés elvárt eredménye — sikeresnek számít.
+                            row.Status = TestStatus.Passed;
+                            row.Message = $"Várt hiba: {lastErrorMessage}";
+                            await CaptureScreenshotIfNeededAsync(row, isFailure: false);
+                            _progress?.StepFinished(true);
+                            wasSuccess = true;
+                            break;
+                        }
                         row.Status = TestStatus.Failed;
                         row.Message = attempt > 1 ? $"{lastErrorMessage} ({attempt} próbálkozás után)" : lastErrorMessage;
                         _notificationService.Show(

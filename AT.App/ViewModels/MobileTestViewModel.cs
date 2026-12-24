@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -163,6 +163,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         //MobileStepAction.StartEmulator,
         MobileStepAction.LaunchApp, MobileStepAction.Swipe,
+        MobileStepAction.TapPoint, MobileStepAction.LongPressPoint, MobileStepAction.SwipePoints,
+        MobileStepAction.PinchOpen, MobileStepAction.PinchClose,
         MobileStepAction.Wait, MobileStepAction.Close, MobileStepAction.AssertScreenshot, MobileStepAction.RunMacro,
         //MobileStepAction.StopEmulator
     };
@@ -272,6 +274,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     /// <summary>Ha be van jelölve, a lépés hibája NEM szakítja meg a futtatást.</summary>
     [ObservableProperty]
     private bool newContinueOnError;
+
+    // "Várt hiba": a lépésnek hibára kell futnia (lásd TestStep.ExpectFailure).
+    [ObservableProperty]
+    private bool newExpectFailure;
 
     /// <summary>Ha be van jelölve, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.</summary>
     [ObservableProperty]
@@ -738,6 +744,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             FallbackLocator = string.IsNullOrWhiteSpace(NewFallbackLocator) ? null : NewFallbackLocator,
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
+            ExpectFailure = NewExpectFailure,
             Skip = NewSkip,
             Label = string.IsNullOrWhiteSpace(NewLabel)
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
@@ -780,6 +787,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocator = row.Step.FallbackLocator ?? string.Empty;
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
+        NewExpectFailure = row.Step.ExpectFailure;
         NewSkip = row.Step.Skip;
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
@@ -810,6 +818,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocator = "";
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
+        NewExpectFailure = false;
         NewSkip = false;
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
@@ -1211,6 +1220,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             FallbackLocatorType = original.FallbackLocatorType,
             Note = original.Note,
             ContinueOnError = original.ContinueOnError,
+            ExpectFailure = original.ExpectFailure,
             Skip = original.Skip
         };
 
@@ -1397,7 +1407,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 // sikertelen kísérletek csendben, egy figyelmeztető toast-tal jeleznek,
                 // és azonnal újrapróbálkoznak (a stopwatch a teljes, összes kísérletet
                 // átfogó időt méri, hogy a riportban lásd, mennyi ideig "küzdött" a lépés).
-                var maxAttempts = Math.Max(1, row.Step.RetryCount + 1);
+                var maxAttempts = row.Step.ExpectFailure ? 1 : Math.Max(1, row.Step.RetryCount + 1);
                 var attempt = 0;
                 string? lastErrorMessage = null;
 
@@ -1409,6 +1419,17 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                         var result = await AT.App.Services.MacroRunner.ExecuteWithResultAsync(row.Step, AutomationTarget.Android, template, s => _driver.ExecuteStepAsync(s));
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
+                        if (row.Step.ExpectFailure)
+                        {
+                            // "Várt hiba": a lépésnek hibára kellett volna futnia, de sikerült — ez hiba.
+                            row.Status = TestStatus.Failed;
+                            row.Message = "Váratlanul sikerült — a lépés hibát várt (Várt hiba jelölés).";
+                            _notificationService.Show($"{row.Step.Name} — váratlanul sikerült, hibát vártunk.", NotificationType.Error);
+                            await CaptureScreenshotIfNeededAsync(row, isFailure: true);
+                            _progress?.StepFinished(false);
+                            wasSuccess = false;
+                            break;
+                        }
                         row.Status = TestStatus.Passed;
                         row.Message = template.DescribeCapture(row.Step) ?? row.Message;   // "dokszam = BT-00123"
                         await CaptureScreenshotIfNeededAsync(row, isFailure: false);
@@ -1445,6 +1466,16 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
                         stopwatch.Stop();
                         row.Duration = stopwatch.Elapsed;
+                        if (row.Step.ExpectFailure)
+                        {
+                            // "Várt hiba": a hiba a lépés elvárt eredménye — sikeresnek számít.
+                            row.Status = TestStatus.Passed;
+                            row.Message = $"Várt hiba: {lastErrorMessage}";
+                            await CaptureScreenshotIfNeededAsync(row, isFailure: false);
+                            _progress?.StepFinished(true);
+                            wasSuccess = true;
+                            break;
+                        }
                         row.Status = TestStatus.Failed;
                         row.Message = attempt > 1 ? $"{lastErrorMessage} ({attempt} próbálkozás után)" : lastErrorMessage;
 
@@ -1757,6 +1788,15 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         if (info is null)
         {
+            if (IsRecording)
+            {
+                // Nincs azonosítható elem a ponton (pl. játék, WebView, egyedi rajzolt nézet): koordinátás lépésként
+                // rögzítjük, hogy a gesztus ne vesszen el. Billentyűzet-gombnál (figyelt szövegmező) továbbra is csendben kihagyjuk.
+                if (!hadPendingTypingTarget)
+                    await RecordTapPointAsync(relativeX, relativeY, isLongPress);
+                return;
+            }
+
             if (!hadPendingTypingTarget)
                 _notificationService.Show("Nem található elem ezen a ponton.", NotificationType.Warning);
 
@@ -1770,7 +1810,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         if (IsRecording)
         {
-            AddRecordedClickStep(info, isLongPress ? MobileStepAction.LongPress : MobileStepAction.Click);
+            AddRecordedClickStep(info, isLongPress ? MobileStepAction.LongPress : MobileStepAction.Click, relativeX, relativeY);
+            await ForwardGestureAsync(isLongPress ? MobileStepAction.LongPressPoint : MobileStepAction.TapPoint, FormatPoint(relativeX, relativeY));
             return;
         }
 
@@ -1800,7 +1841,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     /// történő gépelést automatikusan SendKeys/Clear lépésként rögzítsük, amint a
     /// felhasználó elhagyja a mezőt (a következő gesztus előtt, lásd
     /// FlushPendingTypingTargetAsync).</summary>
-    private void AddRecordedClickStep(MobileElementInfo info, MobileStepAction action = MobileStepAction.Click)
+    private void AddRecordedClickStep(MobileElementInfo info, MobileStepAction action = MobileStepAction.Click, double relativeX = -1, double relativeY = -1)
     {
         string locator;
         LocatorType locatorType;
@@ -1826,6 +1867,14 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         }
         else
         {
+            if (relativeX >= 0 && relativeY >= 0)
+            {
+                // Az elemnek nincs használható azonosítója — koordinátás lépésként rögzítjük.
+                AddPointStepRow(action == MobileStepAction.LongPress ? MobileStepAction.LongPressPoint : MobileStepAction.TapPoint,
+                    FormatPoint(relativeX, relativeY));
+                return;
+            }
+
             _notificationService.Show("Az elemnek nincs használható azonosítója — kihagyva.", NotificationType.Warning);
             return;
         }
@@ -2003,6 +2052,95 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         // SendKeys/Clear lépéssel a következő gesztusnál.
         if (_pendingTypingTarget?.Locator == _lastRecordedLocator)
             _pendingTypingTarget = null;
+    }
+
+    // ---------------- Koordinátás gesztusok felvétele a tükrön ----------------
+
+    /// <summary>Felvételkor a tükrön végzett gesztus az eszközre is el legyen küldve (különben csak lépésként rögzül,
+    /// az eszköz nem mozdul). Alapból kikapcsolt: ha a telefont közvetlenül is használod, ne kapjon dupla érintést.</summary>
+    [ObservableProperty]
+    private bool forwardGesturesToDevice;
+
+    private static string FormatPoint(double x, double y)
+        => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{x:0.000};{y:0.000}");
+
+    private TestStep BuildPointStep(MobileStepAction action, string value) => new()
+    {
+        Id = Guid.NewGuid().ToString("N"),
+        Name = BuildStepName(action, string.Empty, value),
+        Target = AutomationTarget.Android,
+        Action = action.ToString(),
+        Value = value,
+        TimeoutSeconds = _defaultTimeoutSeconds,
+        Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
+    };
+
+    private void AddPointStepRow(MobileStepAction action, string value)
+    {
+        var step = BuildPointStep(action, value);
+        Steps.Add(new TestStepRow { Step = step });
+        _notificationService.Show($"Rögzítve: {step.Name}", NotificationType.Success);
+    }
+
+    /// <summary>A tükrön végzett gesztust elküldi az eszköznek is, ha a "Továbbítás az eszközre" be van kapcsolva.</summary>
+    private async Task ForwardGestureAsync(MobileStepAction action, string value)
+    {
+        if (!ForwardGesturesToDevice)
+            return;
+
+        try
+        {
+            var forwarded = await _driver.TryForwardGestureAsync(BuildPointStep(action, value));
+            if (!forwarded)
+                _notificationService.Show("Ezt a gesztust munkamenet (Appium) nélkül nem lehet az eszközre továbbítani.", NotificationType.Warning);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"A gesztus továbbítása az eszközre nem sikerült: {ex.Message}", NotificationType.Warning);
+        }
+    }
+
+    /// <summary>Koppintás / hosszan nyomás rögzítése egy KOORDINÁTÁRA (elem-feloldás nélkül) — a tükrön Shift+kattintással,
+    /// vagy automatikusan, ha a ponton nincs azonosítható elem.</summary>
+    public async Task RecordTapPointAsync(double relativeX, double relativeY, bool isLongPress = false)
+    {
+        if (!IsRecording || relativeX is < 0 or > 1 || relativeY is < 0 or > 1)
+            return;
+
+        await FlushPendingTypingTargetAsync();
+
+        var action = isLongPress ? MobileStepAction.LongPressPoint : MobileStepAction.TapPoint;
+        var value = FormatPoint(relativeX, relativeY);
+        AddPointStepRow(action, value);
+        await ForwardGestureAsync(action, value);
+    }
+
+    /// <summary>A tükrön végzett húzást a pontos kezdő- és végponttal, időtartammal rögzíti (görgetés adott területen, csúszka).</summary>
+    public async Task RecordSwipePointsAsync(double startX, double startY, double endX, double endY, int durationMilliseconds)
+    {
+        if (!IsRecording)
+            return;
+
+        await FlushPendingTypingTargetAsync();
+
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var value = string.Create(inv, $"{startX:0.000};{startY:0.000};{endX:0.000};{endY:0.000};{Math.Clamp(durationMilliseconds, 80, 3000)}");
+        AddPointStepRow(MobileStepAction.SwipePoints, value);
+        await ForwardGestureAsync(MobileStepAction.SwipePoints, value);
+    }
+
+    /// <summary>Kétujjas nagyítás (open = true) vagy kicsinyítés rögzítése a megadott pont körül.</summary>
+    public async Task RecordPinchAsync(bool open, double relativeX, double relativeY)
+    {
+        if (!IsRecording)
+            return;
+
+        await FlushPendingTypingTargetAsync();
+
+        var action = open ? MobileStepAction.PinchOpen : MobileStepAction.PinchClose;
+        var value = FormatPoint(relativeX, relativeY) + ";40";
+        AddPointStepRow(action, value);
+        await ForwardGestureAsync(action, value);
     }
 
     /// <summary>Felvevő módban egy húzó-gesztust (az élő kijelzőn kattintva-húzva-
@@ -2376,6 +2514,11 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.SendKeys => $"Szöveg beírása → {locator} → {value}",
         MobileStepAction.Clear => $"Mező ürítése → {locator}",
         MobileStepAction.Swipe => $"Húzás → {value}",
+        MobileStepAction.TapPoint => $"Koppintás a ponton → {value}",
+        MobileStepAction.LongPressPoint => $"Hosszan nyomás a ponton → {value}",
+        MobileStepAction.SwipePoints => $"Húzás (pontos) → {value}",
+        MobileStepAction.PinchOpen => $"Nagyítás → {value}",
+        MobileStepAction.PinchClose => $"Kicsinyítés → {value}",
         MobileStepAction.ScrollToElement => $"Görgetés az elemig → {locator}",
         MobileStepAction.ReadAttribute => $"Attribútum kiolvasása → {locator} → {value}",
         MobileStepAction.Wait => "Várakozás",
