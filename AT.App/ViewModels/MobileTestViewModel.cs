@@ -161,6 +161,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     // működjön minden (alapértelmezett művelet, lokátor/érték-szükséglet stb.).
     private static readonly MobileStepAction[] NoLocatorActions =
     {
+        MobileStepAction.RepeatTimes, MobileStepAction.EndBlock,
         //MobileStepAction.StartEmulator,
         MobileStepAction.LaunchApp, MobileStepAction.Swipe,
         MobileStepAction.TapPoint, MobileStepAction.LongPressPoint, MobileStepAction.SwipePoints,
@@ -171,6 +172,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     private static readonly MobileStepAction[] NoValueActions =
     {
+        MobileStepAction.IfVisible, MobileStepAction.IfNotVisible, MobileStepAction.WhileVisible, MobileStepAction.EndBlock,
         MobileStepAction.Click, MobileStepAction.LongPress, MobileStepAction.Clear,
         MobileStepAction.ScrollToElement, MobileStepAction.WaitVisible, MobileStepAction.WaitPresent,
         MobileStepAction.WaitAbsent, MobileStepAction.Wait, MobileStepAction.Close,
@@ -398,6 +400,14 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     private TestStepRow? _editingRow;
 
+    /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
+    private void RefreshBlockIndents()
+    {
+        var indents = AT.Infrastructure.BlockFlow.ComputeIndents(Steps.Select(r => r.Step).ToList());
+        for (var i = 0; i < Steps.Count && i < indents.Length; i++)
+            Steps[i].IndentLevel = indents[i];
+    }
+
     public bool IsEditing => _editingRow is not null;
 
     /// <summary>A jelenleg szerkesztett lépéssor (null, ha nincs szerkesztés) — a nézet ehhez görget vissza.</summary>
@@ -438,7 +448,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 Steps.Select(r => r.Step).ToList(), Variables.ToModels().ToList(), _currentFilePath),
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
-        Steps.CollectionChanged += (_, _) => RefreshStepSelectionInfo();
+        Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
@@ -820,6 +830,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         if (_editingRow is not null)
         {
             _editingRow.Step = step;
+            RefreshBlockIndents();
             _editingRow.Status = TestStatus.NotRun;
             _editingRow.Message = null;
             _editingRow.Duration = null;
@@ -1411,6 +1422,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
             var stepList = Steps.Select(r => r.Step).ToList();
             var currentIndex = startIndex;
+            var blockState = new AT.Infrastructure.BlockFlow.State();
             var executionCount = 0;
             var hitExecutionLimit = false;
 
@@ -1454,6 +1466,33 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 row.Message = null;
                 row.Duration = null;
                 row.ScreenshotPath = null;
+
+                // Blokk-lépések (Ha látszik / Ismételd / Amíg látszik / Blokk vége): a futtató maga kezeli.
+                if (AT.Infrastructure.BlockFlow.IsBlockAction(row.Step.Action))
+                {
+                    var blockWatch = Stopwatch.StartNew();
+                    var blockDecision = await AT.Infrastructure.BlockFlow.EvaluateAsync(
+                        stepList, currentIndex, template.ResolveStep(row.Step), blockState, s => _driver.IsElementVisibleAsync(s));
+                    blockWatch.Stop();
+
+                    row.Duration = blockWatch.Elapsed;
+                    row.Message = blockDecision.Message;
+                    row.Status = blockDecision.Failed ? TestStatus.Failed : TestStatus.Passed;
+
+                    if (blockDecision.Failed)
+                    {
+                        _notificationService.Show($"{row.Step.Name} — {blockDecision.Message}", NotificationType.Error);
+                        var blockFailNext = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
+                            stepList, currentIndex, false, row.Step.ContinueOnError, out var blockFailStop);
+                        if (blockFailStop)
+                            break;
+                        currentIndex = blockFailNext ?? Steps.Count;
+                        continue;
+                    }
+
+                    currentIndex = blockDecision.NextIndex;
+                    continue;
+                }
 
                 if (row.Step.Skip)
                 {
@@ -2607,6 +2646,11 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         MobileStepAction.RunMacro => $"Makró futtatása → {value}",
         MobileStepAction.Close => "Alkalmazás bezárása",
         //MobileStepAction.StopEmulator => "Emulátor leállítása",
+        MobileStepAction.IfVisible => $"Ha látszik → {locator}",
+        MobileStepAction.IfNotVisible => $"Ha nem látszik → {locator}",
+        MobileStepAction.RepeatTimes => $"Ismételd {value}×",
+        MobileStepAction.WhileVisible => $"Amíg látszik → {locator}",
+        MobileStepAction.EndBlock => "Blokk vége",
         _ => action.ToString()
     };
 }

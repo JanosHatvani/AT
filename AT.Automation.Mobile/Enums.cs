@@ -91,5 +91,22 @@ public enum MobileStepAction
     PinchOpen,
 
     /// <summary>Kicsinyítés két ujjal (összehúzás) — Érték: mint a PinchOpen.</summary>
-    PinchClose
+    PinchClose,
+
+    // ---- Blokk-lépések (feltétel és ciklus) — a futtató kezeli, a driver nem látja ----
+
+    /// <summary>Ha az elem látszik (az időkorláton belül), a következő "Blokk vége" lépésig tartó lépések lefutnak, különben kimaradnak.</summary>
+    IfVisible,
+
+    /// <summary>Ha az elem nem látszik, a blokk lefut, különben kimarad.</summary>
+    IfNotVisible,
+
+    /// <summary>A blokk N-szer fut le — az Érték mezőben az ismétlések száma.</summary>
+    RepeatTimes,
+
+    /// <summary>A blokk addig ismétlődik, amíg az elem látszik (legfeljebb 200 kör).</summary>
+    WhileVisible,
+
+    /// <summary>A blokk vége (az If / Ismételd / Amíg lépés párja).</summary>
+    EndBlock
 }

@@ -118,6 +118,28 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 - **Címke:** a lépés azonosítója, automatikusan generálódik (felülírható). Más lépések erre ugorhatnak.
 - **Siker esetén ugrás / Hiba esetén ugrás:** melyik címkéjű lépésre ugorjon a futás a lépés után. Üresen a következő lépés jön (hiba esetén a „folytatódjon" beállítás szerint).
 
+### Feltételes lépések és ciklusok (blokkok)
+
+A Web, Desktop és Mobil modulban egyaránt használhatók a **blokk-lépések**. Ezek a lépések közé állított „nyitó" lépések, amelyek a hozzájuk tartozó **Blokk vége** lépésig terjedő szakaszt vezérlik. A blokk lépései a listában **beljebb húzva** látszanak, a blokkok egymásba is ágyazhatók.
+
+| Lépés | Mit csinál |
+|---|---|
+| **Ha látszik** (IfVisible) | A blokk csak akkor fut le, ha az elem látszik (a lépés Timeout-ján belül megjelenik). Pl. süti-banner elfogadása. |
+| **Ha nem látszik** (IfNotVisible) | A blokk csak akkor fut le, ha az elem nem látszik. Pl. „ha még nincs bejelentkezve". |
+| **Ismételd** (RepeatTimes) | A blokk N-szer fut le; az **Érték** mezőben a szám (változó is lehet: `{{db}}`). |
+| **Amíg látszik** (WhileVisible) | A blokk addig ismétlődik, amíg az elem látszik; legfeljebb 200 kört fut (végtelen ciklus ellen). |
+| **Blokk vége** (EndBlock) | A blokkot zárja le; ciklusnál innen ugrik vissza az elejére. |
+
+Példa (süti-banner): `Ha látszik → #elfogad` (Timeout: 2) → `Kattintás → #elfogad` → `Blokk vége`.
+
+Tudnivalók:
+- A feltétel vizsgálata a lépés **Timeout** értékéig vár az elemre. Ha az elem hiányozhat (pl. banner), állíts be rövid Timeout-ot (1–2 mp), különben az elem hiányakor végig megvárja az időkorlátot.
+- Az **elsődleges és a tartalék lokátor** is számít, ugyanúgy, mint a többi lépésnél.
+- A lépés **Kihagyás** jelölése a teljes blokkot kihagyja.
+- A blokkoknak párban kell lenniük. Ha egy nyitó lépéshez nincs Blokk vége (vagy fordítva), a futás ennél a lépésnél hibával megáll.
+- A blokk-lépések eredménye a listában is látszik (pl. „Az elem látszik — a blokk lefut", „Ismétlés 2/5").
+- Makrón belül a blokk-lépések nem használhatók, csak a tesztek lépéslistájában.
+
 ### 5.3. Lépések listája
 
 Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a futási idő, az állapot és a műveletek.
@@ -218,6 +240,8 @@ Az ablak az elemhez **minden használható lokátort** felsorol, és csak olyat,
 - **Mobilon:** resource-id, content-desc, megjelenített szöveg, class, attribútum-alapú és abszolút XPath.
 
 Ha több lokátor is lehetséges, általában ez a sorrend a legstabilabb: Id / tesztelési attribútum → Name / aria-label → rövid relatív XPath → szöveg alapú XPath → abszolút útvonal (ez a legérzékenyebb a felület változására).
+
+**Több böngésző egy tesztre:** a Web modul alsó gombsorában, a Futtatás mellett a **Böngészők** jelölőnégyzetekkel (Chrome, Edge, Firefox) választhatod ki, melyekben fusson a teszt. Futtatáskor a teszt **egymás után** lefut minden kijelölt böngészőben, és mindegyikről külön bejegyzés készül az Előzményekben a böngésző nevével (pl. „Belépés teszt [Edge]"), így az eredmények külön nézhetők, és az Előzmények összehasonlítása is használható közöttük. A futás végén egy összesítő értesítés mutatja böngészőnként az eredményt. Ha egyik böngésző sincs kijelölve, a teszt a lépés-szerkesztő **Böngésző** mezőjében beállított böngészővel fut, ahogy eddig. A kijelölés nem mentődik a tesztfájlba, és az ütemezett feladatok továbbra is egy böngészőt használnak.
 
 ### 6.5. Böngészőmunkamenet
 
@@ -620,6 +644,7 @@ A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az eg
 
 Beállítások:
 
+- **Videó minősége (fájlméret):** *Kicsi fájl* (5 kép/mp, erős tömörítés), *Kiegyensúlyozott* (alapértelmezett; 8 kép/mp, közepes tömörítés) vagy *Jó minőség* (10 kép/mp, gyenge tömörítés). A felvétel minden esetben a képernyő teljes méretén készül, a felbontás nem csökken; a kisebb minőségeknél a mozgás kevésbé folyamatos, és a gyors változások kissé elmosódhatnak. Csak az új felvételekre vonatkozik.
 - **Videómappa:** a felvételek helye (Tallózás / Megnyitás). Üresen a Dokumentumok\AT Studio\Videók mappa; a „Használt mappa” sor mutatja a tényleges helyet.
 - **Ennyi napnál régebbi videók törlése:** az ennél régebbi videókat a program minden futás elején automatikusan törli (alapérték 30 nap, **0 = soha nem töröl**). A **Régi videók törlése most** gombbal azonnal is lefuttatható. Csak az AT Studio által készített, `…_ÉÉÉÉHHNN_ÓÓPPMM.mp4` nevű fájlokat törli a videómappából, más fájlhoz nem nyúl.
 - **ffmpeg:** a felvételt az ffmpeg készíti. A mód Soha-tól eltérőre állításakor a program ellenőrzi, hogy megvan-e; ha nincs, felajánlja a **letöltést és telepítést** (kb. 200 MB, admin jog nem kell). A telepítés a `%AppData%\AT\tools` mappába történik, és az útvonal automatikusan bekerül az **ffmpeg.exe útvonala** mezőbe. Saját ffmpeg.exe is megadható; üresen a program ezt keresi: telepített példány, az alkalmazás mellett (vagy `tools` mappájában), majd a PATH. Ha futáskor mégsem található, a futás felvétel nélkül, figyelmeztetéssel megy tovább.

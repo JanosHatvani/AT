@@ -914,6 +914,36 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             extras: extras
         });";
 
+    /// <summary>Feltételes lépésekhez (Ha látszik / Amíg látszik): megvárja legfeljebb a lépés időkorlátjáig, hogy az elem
+    /// (elsődleges, hiányában tartalék lokátorral) látható legyen. Hamis, ha nem jelent meg. Hibás lokátort is "nem látszik"-nak veszi.</summary>
+    public Task<bool> IsElementVisibleAsync(TestStep step, CancellationToken cancellationToken = default)
+        => RunOnDriver(d =>
+        {
+            var index = Math.Max(0, (step.ElementIndex ?? 1) - 1);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(0, step.TimeoutSeconds));
+
+            bool Check(string? locator, LocatorType type)
+            {
+                if (string.IsNullOrWhiteSpace(locator))
+                    return false;
+                try
+                {
+                    var matches = d.FindElements(ToBy(locator, type));
+                    return index < matches.Count && matches[index].Displayed;
+                }
+                catch { return false; }
+            }
+
+            while (true)
+            {
+                if (Check(step.Locator, step.LocatorType) || Check(step.FallbackLocator, step.FallbackLocatorType))
+                    return true;
+                if (DateTime.UtcNow >= deadline || cancellationToken.IsCancellationRequested)
+                    return false;
+                Thread.Sleep(200);
+            }
+        }, cancellationToken);
+
     /// <summary>Elemkiemelés: a lépés elemét (elsődleges, hiányában tartalék lokátor) a nézetbe görgeti és
     /// pirosan felvillantja a böngészőben. Igaz, ha megtalálta az elemet. Hibát nem dob.</summary>
     public Task<bool> HighlightStepElementAsync(TestStep step, CancellationToken cancellationToken = default)

@@ -113,6 +113,8 @@ public sealed class TestExecutionService : ITestExecutionService
 
             var executionCount = 0;
             var hitExecutionLimit = false;
+            var blockState = new BlockFlow.State();
+            var blockSteps = results.Select(r => r.Step).ToList();
 
             while (currentIndex >= 0 && currentIndex < results.Count)
             {
@@ -132,6 +134,32 @@ public sealed class TestExecutionService : ITestExecutionService
                 }
 
                 var state = results[currentIndex];
+
+                // Blokk-lépések (Ha látszik / Ismételd / Amíg látszik / Blokk vége): a futtató maga kezeli.
+                if (BlockFlow.IsBlockAction(state.Step.Action))
+                {
+                    var blockWatch = Stopwatch.StartNew();
+                    var blockDecision = await BlockFlow.EvaluateAsync(
+                        blockSteps, currentIndex, template.ResolveStep(state.Step), blockState, s => IsElementVisibleAsync(target, s));
+                    blockWatch.Stop();
+
+                    state.Duration = blockWatch.Elapsed;
+                    state.Message = blockDecision.Message;
+                    state.Status = blockDecision.Failed ? TestStatus.Failed : TestStatus.Passed;
+
+                    if (blockDecision.Failed)
+                    {
+                        var blockFailNext = StepFlowResolver.ResolveNextIndex(
+                            blockSteps, currentIndex, false, state.Step.ContinueOnError, out var blockFailStop);
+                        if (blockFailStop)
+                            break;
+                        currentIndex = blockFailNext ?? results.Count;
+                        continue;
+                    }
+
+                    currentIndex = blockDecision.NextIndex;
+                    continue;
+                }
 
                 if (state.Step.Skip)
                 {
@@ -304,6 +332,14 @@ public sealed class TestExecutionService : ITestExecutionService
                 break;
         }
     }
+
+    private Task<bool> IsElementVisibleAsync(AutomationTarget target, TestStep step) => target switch
+    {
+        AutomationTarget.Web => _webDriver.IsElementVisibleAsync(step),
+        AutomationTarget.Desktop => _desktopDriver.IsElementVisibleAsync(step),
+        AutomationTarget.Android => _mobileDriver.IsElementVisibleAsync(step),
+        _ => Task.FromResult(false)
+    };
 
     private bool UsedFallbackLocator(AutomationTarget target) => target switch
     {

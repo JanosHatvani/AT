@@ -348,7 +348,7 @@
                                     </Border>
 
                                     <Border Grid.Column="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="12,0,12,0">
-                                        <StackPanel VerticalAlignment="Center">
+                                        <StackPanel VerticalAlignment="Center" Margin="{Binding IndentMargin}">
                                             <WrapPanel>
                                                 <TextBlock Text="{Binding Step.Name}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
                                                            Foreground="{StaticResource Brush.TextPrimary}" />

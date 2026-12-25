@@ -282,7 +282,7 @@
                                     </Border>
 
                                     <Border Grid.Column="1" BorderBrush="{StaticResource Brush.Border}" BorderThickness="0,0,1,0" Padding="12,0,12,0">
-                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel VerticalAlignment="Center" Margin="{Binding IndentMargin}">
                                         <WrapPanel>
                                             <TextBlock Text="{Binding Step.Name}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center"
                                                        Foreground="{StaticResource Brush.TextPrimary}" />
@@ -438,6 +438,22 @@
                 <WrapPanel Grid.Row="1" Orientation="Horizontal">
             <Button Content="Futtatás" Style="{StaticResource PrimaryButtonStyle}"
                     Command="{Binding RunStepsCommand}" Margin="0,0,10,0" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0"
+                        ToolTip="Ha kijelölsz egy vagy több böngészőt, a teszt egymás után lefut mindegyikben, külön eredménnyel az Előzményekben. Ha egyik sincs kijelölve, a lépés-szerkesztő Böngésző mezője számít.">
+                <TextBlock Text="Böngészők:" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ItemsControl ItemsSource="{Binding BrowserChoices}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
             <Button Content="Futtatás a hibás lépéstől" Style="{StaticResource GhostButtonStyle}" Margin="0,0,10,0"
                     ToolTip="Az első hibás lépéstől fut tovább (a korábbi, sikeres lépéseket kihagyja) — hibás lépés javítása után ezzel folytathatod"
                     Command="{Binding RunFromFailedStepCommand}"

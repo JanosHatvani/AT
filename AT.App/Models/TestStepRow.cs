@@ -50,6 +50,13 @@ public sealed partial class TestStepRow : ObservableObject
     [ObservableProperty]
     private bool hasBreakpoint;
 
+    // Blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzása a lépéslistában — csak megjelenítés, nem kerül XML-be.
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IndentMargin))]
+    private int indentLevel;
+
+    public Thickness IndentMargin => new(IndentLevel * 24, 0, 0, 0);
+
     // Olvasható formában, pl. "1.23 mp" — üres kötőjel, ha még nem futott.
     public string DurationText => Duration is { } d ? $"{d.TotalSeconds:0.00} mp" : "—";
 

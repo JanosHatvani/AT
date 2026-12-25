@@ -7,8 +7,8 @@
         Icon="Assets/app.ico"
         WindowStyle="None"
         ResizeMode="CanResize"
-        Height="950" Width="1600"
-        MinHeight="700" MinWidth="1000"
+        Height="1200" Width="1600"
+        MinHeight="1000" MinWidth="1400"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource Brush.Background}"
         PreviewMouseLeftButtonDown="Window_MouseLeftButtonDown">

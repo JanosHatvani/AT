@@ -1350,6 +1350,36 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
         };
     }
 
+    /// <summary>Feltételes lépésekhez (Ha látszik / Amíg látszik): megvárja legfeljebb a lépés időkorlátjáig, hogy az elem
+    /// (elsődleges, hiányában tartalék lokátorral) látható legyen. Hamis, ha nem jelent meg.</summary>
+    public Task<bool> IsElementVisibleAsync(TestStep step, CancellationToken cancellationToken = default)
+        => RunOnWindow(window =>
+        {
+            var index = Math.Max(0, (step.ElementIndex ?? 1) - 1);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(Math.Max(0, step.TimeoutSeconds));
+
+            bool Check(string? locator, LocatorType type)
+            {
+                if (string.IsNullOrWhiteSpace(locator))
+                    return false;
+                try
+                {
+                    var el = TryFind(window, locator, type, index);
+                    return el is not null && !el.IsOffscreen;
+                }
+                catch { return false; }
+            }
+
+            while (true)
+            {
+                if (Check(step.Locator, step.LocatorType) || Check(step.FallbackLocator, step.FallbackLocatorType))
+                    return true;
+                if (DateTime.UtcNow >= deadline || cancellationToken.IsCancellationRequested)
+                    return false;
+                Thread.Sleep(200);
+            }
+        }, cancellationToken);
+
     /// <summary>Elemkiemeléshez: a lépés elemének (elsődleges, hiányában tartalék lokátor) képernyő-téglalapja
     /// fizikai pixelben, vagy null, ha nem található. Hibát nem dob.</summary>
     public Task<System.Drawing.Rectangle?> GetStepElementBoundsAsync(TestStep step, CancellationToken cancellationToken = default)

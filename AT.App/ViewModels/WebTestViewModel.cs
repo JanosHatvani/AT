@@ -42,11 +42,13 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     private static readonly WebStepAction[] NoLocatorActions =
     {
+        WebStepAction.RepeatTimes, WebStepAction.EndBlock,
         WebStepAction.Navigate, WebStepAction.Wait, WebStepAction.AssertUrl, WebStepAction.AssertScreenshot,
         WebStepAction.RunMacro
     };
     private static readonly WebStepAction[] NoValueActions =
     {
+        WebStepAction.IfVisible, WebStepAction.IfNotVisible, WebStepAction.WhileVisible, WebStepAction.EndBlock,
         WebStepAction.Click, WebStepAction.DoubleClick, WebStepAction.RightClick, WebStepAction.Hover,
         WebStepAction.Clear, WebStepAction.WaitVisible, WebStepAction.WaitClickable,
         WebStepAction.WaitPresent, WebStepAction.WaitAbsent, WebStepAction.DragAndDrop,
@@ -281,6 +283,14 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     private TestStepRow? _editingRow;
 
+    /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
+    private void RefreshBlockIndents()
+    {
+        var indents = AT.Infrastructure.BlockFlow.ComputeIndents(Steps.Select(r => r.Step).ToList());
+        for (var i = 0; i < Steps.Count && i < indents.Length; i++)
+            Steps[i].IndentLevel = indents[i];
+    }
+
     public bool IsEditing => _editingRow is not null;
 
     /// <summary>A jelenleg szerkesztett lépéssor (null, ha nincs szerkesztés) — a nézet ehhez görget vissza.</summary>
@@ -317,7 +327,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 Steps.Select(r => r.Step).ToList(), Variables.ToModels().ToList(), _currentFilePath),
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
-        Steps.CollectionChanged += (_, _) => RefreshStepSelectionInfo();
+        Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
@@ -522,6 +532,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         if (_editingRow is not null)
         {
             _editingRow.Step = step;
+            RefreshBlockIndents();
             _editingRow.Status = TestStatus.NotRun;
             _editingRow.Message = null;
             _editingRow.Duration = null;
@@ -1052,7 +1063,76 @@ public sealed partial class WebTestViewModel : ObservableObject
         _notificationService.Show("A kézi futtatás megszakítása az ütemezett feladat miatt — a jelenlegi lépés után leáll.", NotificationType.Warning);
     }
 
+    // ===================== TÖBB BÖNGÉSZŐ EGY TESZTRE =====================
+
+    /// <summary>Böngésző-választó jelölőnégyzetek: ha 1-nél több (vagy akár csak egy) van kijelölve, a teszt egymás
+    /// után lefut a kijelölt böngészőkben, böngészőnként külön eredménnyel az Előzményekben. Ha egy sincs kijelölve,
+    /// a lépés-szerkesztőben beállított böngészővel fut.</summary>
+    public IReadOnlyList<BrowserChoice> BrowserChoices { get; } =
+        Enum.GetValues<BrowserType>().Select(b => new BrowserChoice(b)).ToList();
+
+    // Az Előzményekben a teszt neve mögé kerülő böngésző-jelölés (üres egybőrös futásnál).
+    private string _runNameSuffix = "";
+
     private async Task RunStepsCoreAsync(int startIndex, int? endIndex = null)
+    {
+        var chosen = BrowserChoices.Where(c => c.IsSelected).Select(c => c.Browser).ToList();
+        if (chosen.Count == 0)
+        {
+            _runNameSuffix = "";
+            await RunStepsOnceAsync(startIndex, endIndex);
+            return;
+        }
+
+        var original = SelectedBrowser;
+        var outcomes = new List<string>();
+        try
+        {
+            for (var i = 0; i < chosen.Count; i++)
+            {
+                var browser = chosen[i];
+
+                // Böngészőváltás előtt az előző böngészőt be kell zárni, különben a driver tovább használná.
+                if (i > 0)
+                {
+                    try { await _driver.CloseBrowserForceAsync(); } catch { /* már nincs nyitva */ }
+                }
+
+                foreach (var row in Steps)
+                {
+                    row.Status = TestStatus.NotRun;
+                    row.Message = null;
+                    row.Duration = null;
+                    row.ScreenshotPath = null;
+                }
+
+                SelectedBrowser = browser;
+                _runNameSuffix = $" [{browser}]";
+                _notificationService.Show($"Futtatás: {browser} ({i + 1}/{chosen.Count})", NotificationType.Info);
+
+                await RunStepsOnceAsync(startIndex, endIndex);
+
+                outcomes.Add($"{browser}: " + (Steps.Any(s => s.Status == TestStatus.Failed) ? "hibás" : "sikeres"));
+
+                if (_abortRequested)
+                    break;
+            }
+        }
+        finally
+        {
+            _runNameSuffix = "";
+            SelectedBrowser = original;
+        }
+
+        if (outcomes.Count > 1)
+        {
+            var anyFailed = outcomes.Any(o => o.EndsWith("hibás"));
+            _notificationService.Show("Több böngészős futás kész — " + string.Join(", ", outcomes),
+                anyFailed ? NotificationType.Error : NotificationType.Success);
+        }
+    }
+
+    private async Task RunStepsOnceAsync(int startIndex, int? endIndex = null)
     {
         if (string.IsNullOrWhiteSpace(SelectedCategoryId))
         {
@@ -1099,6 +1179,7 @@ public sealed partial class WebTestViewModel : ObservableObject
 
             var stepList = Steps.Select(r => r.Step).ToList();
             var currentIndex = startIndex;
+            var blockState = new AT.Infrastructure.BlockFlow.State();
             var executionCount = 0;
             var hitExecutionLimit = false;
 
@@ -1142,6 +1223,33 @@ public sealed partial class WebTestViewModel : ObservableObject
                 row.Message = null;
                 row.Duration = null;
                 row.ScreenshotPath = null;
+
+                // Blokk-lépések (Ha látszik / Ismételd / Amíg látszik / Blokk vége): a futtató maga kezeli.
+                if (AT.Infrastructure.BlockFlow.IsBlockAction(row.Step.Action))
+                {
+                    var blockWatch = Stopwatch.StartNew();
+                    var blockDecision = await AT.Infrastructure.BlockFlow.EvaluateAsync(
+                        stepList, currentIndex, template.ResolveStep(row.Step), blockState, s => _driver.IsElementVisibleAsync(s));
+                    blockWatch.Stop();
+
+                    row.Duration = blockWatch.Elapsed;
+                    row.Message = blockDecision.Message;
+                    row.Status = blockDecision.Failed ? TestStatus.Failed : TestStatus.Passed;
+
+                    if (blockDecision.Failed)
+                    {
+                        _notificationService.Show($"{row.Step.Name} — {blockDecision.Message}", NotificationType.Error);
+                        var blockFailNext = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
+                            stepList, currentIndex, false, row.Step.ContinueOnError, out var blockFailStop);
+                        if (blockFailStop)
+                            break;
+                        currentIndex = blockFailNext ?? Steps.Count;
+                        continue;
+                    }
+
+                    currentIndex = blockDecision.NextIndex;
+                    continue;
+                }
 
                 if (row.Step.Skip)
                 {
@@ -1307,7 +1415,7 @@ public sealed partial class WebTestViewModel : ObservableObject
     {
         var record = new TestRunRecord
         {
-            TestName = TestName,
+            TestName = TestName + _runNameSuffix,
             CategoryId = SelectedCategoryId,
             Target = AutomationTarget.Web,
             StartedAt = startedAt,
@@ -1760,6 +1868,24 @@ public sealed partial class WebTestViewModel : ObservableObject
         WebStepAction.StoreText => $"Érték mentése: {{{{{AT.Core.Assertions.CaptureEngine.ParseName(value)}}}}} ← {locator}",
         WebStepAction.RunMacro => $"Makró futtatása → {value}",
         WebStepAction.AssertUrl => $"Ellenőrzés: URL → {value}",
+        WebStepAction.IfVisible => $"Ha látszik → {locator}",
+        WebStepAction.IfNotVisible => $"Ha nem látszik → {locator}",
+        WebStepAction.RepeatTimes => $"Ismételd {value}×",
+        WebStepAction.WhileVisible => $"Amíg látszik → {locator}",
+        WebStepAction.EndBlock => "Blokk vége",
         _ => action.ToString()
     };
+}
+
+/// <summary>Egy böngésző a többböngészős futás választójában.</summary>
+public sealed partial class BrowserChoice : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
+{
+    public BrowserChoice(BrowserType browser) => Browser = browser;
+
+    public BrowserType Browser { get; }
+
+    public string Label => Browser.ToString();
+
+    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty]
+    private bool isSelected;
 }

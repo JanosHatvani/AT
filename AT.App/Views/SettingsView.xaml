@@ -347,6 +347,16 @@
                                          IsChecked="{Binding IsVideoAlways}" />
                         </StackPanel>
 
+                        <TextBlock Text="Videó minősége (fájlméret)" Style="{StaticResource FieldLabelStyle}" />
+                        <StackPanel Margin="0,0,0,12" IsEnabled="{Binding IsVideoEnabled}">
+                            <RadioButton Content="Kicsi fájl (5 kép/mp, erős tömörítés)" GroupName="VideoQuality"
+                                         IsChecked="{Binding IsVideoQualitySmall}" Margin="0,0,0,6" />
+                            <RadioButton Content="Kiegyensúlyozott (8 kép/mp, közepes tömörítés) — ajánlott" GroupName="VideoQuality"
+                                         IsChecked="{Binding IsVideoQualityBalanced}" Margin="0,0,0,6" />
+                            <RadioButton Content="Jó minőség (10 kép/mp, gyenge tömörítés, nagyobb fájl)" GroupName="VideoQuality"
+                                         IsChecked="{Binding IsVideoQualityHigh}" />
+                        </StackPanel>
+
                         <TextBlock Text="Ellenőrző alapképek" Style="{StaticResource FieldLabelStyle}" Margin="0,16,0,6" />
                         <Button Content="Alapkép-kezelő megnyitása" Style="{StaticResource GhostButtonStyle}"
                                 HorizontalAlignment="Left"

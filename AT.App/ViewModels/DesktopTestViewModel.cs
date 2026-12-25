@@ -39,12 +39,14 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
     private static readonly DesktopStepAction[] NoLocatorActions =
         {
+        DesktopStepAction.RepeatTimes, DesktopStepAction.EndBlock,
             DesktopStepAction.LaunchApp, DesktopStepAction.AttachToWindow, DesktopStepAction.Wait, DesktopStepAction.Close,
             DesktopStepAction.AssertScreenshot, DesktopStepAction.RunMacro
         };
 
     private static readonly DesktopStepAction[] NoValueActions =
     {
+        DesktopStepAction.IfVisible, DesktopStepAction.IfNotVisible, DesktopStepAction.WhileVisible, DesktopStepAction.EndBlock,
         DesktopStepAction.Click, DesktopStepAction.DoubleClick, DesktopStepAction.RightClick,
         DesktopStepAction.Hover, DesktopStepAction.Clear, DesktopStepAction.DragAndDrop,
         DesktopStepAction.WaitVisible, DesktopStepAction.WaitEnabled, DesktopStepAction.WaitClickable,
@@ -279,6 +281,14 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
     private TestStepRow? _editingRow;
 
+    /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
+    private void RefreshBlockIndents()
+    {
+        var indents = AT.Infrastructure.BlockFlow.ComputeIndents(Steps.Select(r => r.Step).ToList());
+        for (var i = 0; i < Steps.Count && i < indents.Length; i++)
+            Steps[i].IndentLevel = indents[i];
+    }
+
     public bool IsEditing => _editingRow is not null;
 
     /// <summary>A jelenleg szerkesztett lépéssor (null, ha nincs szerkesztés) — a nézet ehhez görget vissza.</summary>
@@ -316,7 +326,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
                 Steps.Select(r => r.Step).ToList(), Variables.ToModels().ToList(), _currentFilePath),
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
-        Steps.CollectionChanged += (_, _) => RefreshStepSelectionInfo();
+        Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
@@ -521,6 +531,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         if (_editingRow is not null)
         {
             _editingRow.Step = step;
+            RefreshBlockIndents();
             _editingRow.Status = TestStatus.NotRun;
             _editingRow.Message = null;
             _editingRow.Duration = null;
@@ -1092,6 +1103,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
 
             var stepList = Steps.Select(r => r.Step).ToList();
             var currentIndex = startIndex;
+            var blockState = new AT.Infrastructure.BlockFlow.State();
             var executionCount = 0;
             var hitExecutionLimit = false;
 
@@ -1135,6 +1147,33 @@ public sealed partial class DesktopTestViewModel : ObservableObject
                 row.Message = null;
                 row.Duration = null;
                 row.ScreenshotPath = null;
+
+                // Blokk-lépések (Ha látszik / Ismételd / Amíg látszik / Blokk vége): a futtató maga kezeli.
+                if (AT.Infrastructure.BlockFlow.IsBlockAction(row.Step.Action))
+                {
+                    var blockWatch = Stopwatch.StartNew();
+                    var blockDecision = await AT.Infrastructure.BlockFlow.EvaluateAsync(
+                        stepList, currentIndex, template.ResolveStep(row.Step), blockState, s => _driver.IsElementVisibleAsync(s));
+                    blockWatch.Stop();
+
+                    row.Duration = blockWatch.Elapsed;
+                    row.Message = blockDecision.Message;
+                    row.Status = blockDecision.Failed ? TestStatus.Failed : TestStatus.Passed;
+
+                    if (blockDecision.Failed)
+                    {
+                        _notificationService.Show($"{row.Step.Name} — {blockDecision.Message}", NotificationType.Error);
+                        var blockFailNext = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
+                            stepList, currentIndex, false, row.Step.ContinueOnError, out var blockFailStop);
+                        if (blockFailStop)
+                            break;
+                        currentIndex = blockFailNext ?? Steps.Count;
+                        continue;
+                    }
+
+                    currentIndex = blockDecision.NextIndex;
+                    continue;
+                }
 
                 if (row.Step.Skip)
                 {
@@ -1640,6 +1679,11 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         DesktopStepAction.StoreText => $"Érték mentése: {{{{{AT.Core.Assertions.CaptureEngine.ParseName(value)}}}}} ← {locator}",
         DesktopStepAction.RunMacro => $"Makró futtatása → {value}",
         DesktopStepAction.Close => "Alkalmazás bezárása",
+        DesktopStepAction.IfVisible => $"Ha látszik → {locator}",
+        DesktopStepAction.IfNotVisible => $"Ha nem látszik → {locator}",
+        DesktopStepAction.RepeatTimes => $"Ismételd {value}×",
+        DesktopStepAction.WhileVisible => $"Amíg látszik → {locator}",
+        DesktopStepAction.EndBlock => "Blokk vége",
         _ => action.ToString()
     };
 }

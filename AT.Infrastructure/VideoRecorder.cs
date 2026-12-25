@@ -88,11 +88,21 @@ public sealed class VideoRecorder : IDisposable
                 .Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
             FilePath = Path.Combine(folder, $"{safeName}_{DateTime.Now:yyyyMMdd_HHmmss}.mp4");
 
+            // A minőség a fájlméretet a képkockaszámmal és a tömörítéssel szabályozza (CRF: nagyobb = kisebb fájl);
+            // a felbontást NEM csökkentjük, a felvétel mindig a képernyő teljes méretén készül.
+            // Képernyőtartalomnál (kevés mozgás) a veryfast + magas CRF a szokásos ultrafast-nál sokkal kisebb fájlt ad.
+            var (fps, crf) = settings.VideoQuality switch
+            {
+                VideoQuality.Small => (5, 34),
+                VideoQuality.High => (10, 26),
+                _ => (8, 30)
+            };
+
             var psi = new ProcessStartInfo(ffmpeg)
             {
-                // Páros felbontás kell az yuv420p-hez, ezért a scale szűrő.
-                Arguments = $"-y -f gdigrab -framerate 10 -i desktop -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" " +
-                            $"-c:v libx264 -preset ultrafast -pix_fmt yuv420p \"{FilePath}\"",
+                // Páros felbontás kell az yuv420p-hez, ezért a scale szűrő (a méretet csak szükség esetén 1 képponttal igazítja).
+                Arguments = $"-y -f gdigrab -framerate {fps} -i desktop -vf \"scale=trunc(iw/2)*2:trunc(ih/2)*2\" " +
+                            $"-c:v libx264 -preset veryfast -crf {crf} -pix_fmt yuv420p \"{FilePath}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardInput = true,

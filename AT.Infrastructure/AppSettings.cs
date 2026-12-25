@@ -23,6 +23,19 @@ public enum VideoRecordMode
     Always
 }
 
+/// <summary>A videófelvétel minősége — a fájlméretet határozza meg (képkockaszám, tömörítés). A felbontás mindig a teljes képernyő.</summary>
+public enum VideoQuality
+{
+    /// <summary>Kicsi fájl: 5 kép/mp, erős tömörítés.</summary>
+    Small,
+
+    /// <summary>Kiegyensúlyozott (alapértelmezett): 8 kép/mp, közepes tömörítés.</summary>
+    Balanced,
+
+    /// <summary>Jó minőség: 10 kép/mp, gyengébb tömörítés (nagyobb fájl).</summary>
+    High
+}
+
 /// <summary>
 /// Perzisztens, helyi alapértelmezések a Web/Desktop/Mobil modulokhoz.
 /// Ez váltja ki a régi kódban hardcode-olt útvonalakat (pl. C:\TesztApp\app-debug.apk).
@@ -117,6 +130,9 @@ public sealed class AppSettings
 
     /// <summary>Ennyi napnál régebbi videókat (az AT Studio által készítetteket) törli a program. 0 = soha nem töröl.</summary>
     public int VideoRetentionDays { get; set; } = 30;
+
+    /// <summary>A videó minősége / fájlmérete (alapból Kiegyensúlyozott).</summary>
+    public VideoQuality VideoQuality { get; set; } = VideoQuality.Balanced;
 
     /// <summary>Régi, kapcsolós beállítás (csak a korábbi settings.json átvételére szolgál; betöltés után a VideoMode váltja).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
