@@ -187,6 +187,10 @@ public sealed partial class WebTestViewModel : ObservableObject
     [ObservableProperty]
     private bool isRunning;
 
+    /// <summary>Igaz, ha a driver böngészőt tart nyitva (a "Böngésző bezárása" gomb láthatósága).</summary>
+    [ObservableProperty]
+    private bool isBrowserOpen;
+
     /// <summary>Igaz, amíg a Felvevő mód aktív — a felület ez alapján mutatja/rejti a
     /// "Felvétel leállítása" gombot, és pirosít egy jelző-pöttyöt.</summary>
     [ObservableProperty]
@@ -281,6 +285,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         catch { /* a kiemelés csak kényelmi funkció — hiba esetén csendben kimarad */ }
     }
 
+
     private TestStepRow? _editingRow;
 
     /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
@@ -328,6 +333,11 @@ public sealed partial class WebTestViewModel : ObservableObject
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
         Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
+
+        // Az "Böngésző bezárása" gomb csak nyitott böngészőnél látszik — a driver állapotát időnként ellenőrizzük.
+        var browserStateTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        browserStateTimer.Tick += (_, _) => IsBrowserOpen = _driver.IsRunning;
+        browserStateTimer.Start();
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;

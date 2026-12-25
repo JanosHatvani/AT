@@ -438,22 +438,6 @@
                 <WrapPanel Grid.Row="1" Orientation="Horizontal">
             <Button Content="Futtatás" Style="{StaticResource PrimaryButtonStyle}"
                     Command="{Binding RunStepsCommand}" Margin="0,0,10,0" />
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0"
-                        ToolTip="Ha kijelölsz egy vagy több böngészőt, a teszt egymás után lefut mindegyikben, külön eredménnyel az Előzményekben. Ha egyik sincs kijelölve, a lépés-szerkesztő Böngésző mezője számít.">
-                <TextBlock Text="Böngészők:" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <ItemsControl ItemsSource="{Binding BrowserChoices}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
             <Button Content="Futtatás a hibás lépéstől" Style="{StaticResource GhostButtonStyle}" Margin="0,0,10,0"
                     ToolTip="Az első hibás lépéstől fut tovább (a korábbi, sikeres lépéseket kihagyja) — hibás lépés javítása után ezzel folytathatod"
                     Command="{Binding RunFromFailedStepCommand}"
@@ -476,7 +460,8 @@
                       ToolTip="Az új lépés a kijelölt lépés után kerül be, nem a lista végére"
                       IsChecked="{Binding InsertAfterSelected}" />
             <Button Content="Böngésző bezárása" Style="{StaticResource GhostButtonStyle}"
-                    Command="{Binding CloseBrowserCommand}" Margin="0,0,10,0" />
+                    Command="{Binding CloseBrowserCommand}" Margin="0,0,10,0"
+                    Visibility="{Binding IsBrowserOpen, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
             <Button Content="Riport mentése (HTML/PDF)" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding ExportReportCommand}"
                     Visibility="{Binding HasLastRun, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
@@ -515,15 +500,29 @@
         <TextBox Text="{Binding TestDescription, UpdateSourceTrigger=PropertyChanged}"
                  MaxLength="500" AcceptsReturn="True" TextWrapping="Wrap"
                  MinHeight="40" MaxHeight="64" VerticalScrollBarVisibility="Auto" />
+        <TextBlock Text="Futtatás böngészői" Style="{StaticResource FieldLabelStyle}" Margin="0,8,0,4"
+                   ToolTip="Ha kijelölsz egy vagy több böngészőt, a teszt egymás után lefut mindegyikben, külön eredménnyel az Előzményekben. Ha egyik sincs kijelölve, a Beállításokban megadott alapértelmezett böngészővel fut." />
+        <ItemsControl ItemsSource="{Binding BrowserChoices}">
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected}" Margin="0,0,14,0" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
         <Button Content="{Binding Variables.Header}" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0,8,0,0"
                 ToolTip="A teszt változóinak szerkesztése" Click="TestDetailsButton_Click" />
     </StackPanel>
 </Border>
 
                     <!-- ===================== ÚJ LÉPÉS FORM ===================== -->
-                    <Border x:Name="NewStepCard" Style="{StaticResource CardStyle}" Padding="14">
+                    <Border x:Name="NewStepCard" Style="{StaticResource CardStyle}" Padding="10">
             <StackPanel>
-                <DockPanel Margin="0,0,0,8">
+<DockPanel Margin="0,0,0,4">
                     <help:HelpButton DockPanel.Dock="Right" Topic="5.2" Margin="0,0,4,0" />
                     <TextBlock DockPanel.Dock="Right" Text="a Mentés felülírja az eredetit" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="0,0,12,0"
                                Visibility="{Binding IsEditing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
@@ -540,7 +539,7 @@
                             </TextBlock.Style>
                         </TextBlock>
                 </DockPanel>
-                <StackPanel Margin="0,0,0,6">
+<StackPanel Margin="0,0,0,6">
                 <TextBlock Text="Művelet" Style="{StaticResource FieldLabelStyle}" />
                 <ComboBox x:Name="NewActionComboBox" ItemsSource="{Binding AvailableActions}" SelectedItem="{Binding NewAction}">
                 <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:WebStepActionToLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
@@ -560,13 +559,13 @@
                 </StackPanel>
 </Grid>
 <StackPanel Margin="0,0,0,6" IsEnabled="{Binding IsTargetNeeded}" Visibility="{Binding IsTargetNeeded, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
-                <StackPanel Margin="0,0,0,10">
+                <StackPanel Margin="0,0,0,5">
                 <TextBlock Text="Cél lokátor típusa" Style="{StaticResource FieldLabelStyle}" />
                 <ComboBox ItemsSource="{Binding AvailableLocatorTypes}" SelectedItem="{Binding NewTargetLocatorType}">
                 <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:LocatorTypeToLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
                 </StackPanel>
-                <StackPanel Margin="0,0,0,10">
+                <StackPanel Margin="0,0,0,5">
                 <TextBlock Text="Cél lokátor (húzás célpontja)" Style="{StaticResource FieldLabelStyle}" />
                 <TextBox Text="{Binding NewTargetLocator, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
@@ -583,86 +582,82 @@
                 <TextBlock Text="{Binding ValueHint}" Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}" />
                 </DockPanel>
                 </StackPanel>
-<Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0">
-                <TextBlock Text="Böngésző" Style="{StaticResource FieldLabelStyle}" />
-                <ComboBox ItemsSource="{Binding AvailableBrowsers}" SelectedItem="{Binding SelectedBrowser}" />
-                </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0">
-                <TextBlock Text="Timeout (mp)" Style="{StaticResource FieldLabelStyle}" />
-                <TextBox Text="{Binding NewTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
+<StackPanel Margin="0,0,0,5">
+<TextBlock Text="Timeout (mp)" Style="{StaticResource FieldLabelStyle}" />
+<TextBox Text="{Binding NewTimeoutSeconds, UpdateSourceTrigger=PropertyChanged}" />
+</StackPanel>
+<Grid Margin="0,0,0,5" IsEnabled="{Binding IsLocatorNeeded}">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" Margin="0,0,6,0">
+<TextBlock Text="Várakozás az elemre" ToolTip="Stabilabb tesztekért: mire vár a program az elem használata előtt." Style="{StaticResource FieldLabelStyle}" />
+<ComboBox ItemsSource="{x:Static vm:WaitStrategyOptions.All}" SelectedValuePath="Strategy" SelectedValue="{Binding NewWaitStrategy}">
+<ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+</ComboBox>
+</StackPanel>
+<StackPanel Grid.Column="1">
+<TextBlock Text="Várakozás utána (mp)" Style="{StaticResource FieldLabelStyle}" ToolTip="A lépés után ennyi másodpercet vár (0 = nincs várakozás)." />
+<TextBox Text="{Binding NewDelayAfterSeconds, UpdateSourceTrigger=PropertyChanged}" />
+</StackPanel>
 </Grid>
-<Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0" IsEnabled="{Binding IsLocatorNeeded}">
-                <TextBlock Text="Várakozás az elemre" ToolTip="Stabilabb tesztekért: mire vár a program az elem használata előtt." Style="{StaticResource FieldLabelStyle}" />
-                <ComboBox ItemsSource="{x:Static vm:WaitStrategyOptions.All}" SelectedValuePath="Strategy" SelectedValue="{Binding NewWaitStrategy}">
-                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0"><TextBlock Text="Várakozás utána (mp)" Style="{StaticResource FieldLabelStyle}" ToolTip="Várakozás a lépés után: a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás)." />
-<TextBox Text="{Binding NewDelayAfterSeconds, UpdateSourceTrigger=PropertyChanged}" ToolTip="Várakozás a lépés után: a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás)." /></StackPanel>
+<Grid Margin="0,0,0,5" IsEnabled="{Binding IsLocatorNeeded}">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" Margin="0,0,6,0">
+<TextBlock Text="Újrapróbálkozás" Style="{StaticResource FieldLabelStyle}" />
+<TextBox Text="{Binding NewRetryCount, UpdateSourceTrigger=PropertyChanged}" />
+</StackPanel>
+<StackPanel Grid.Column="1">
+<TextBlock Text="Elem sorszáma" Style="{StaticResource FieldLabelStyle}" ToolTip="Több egyező elemnél hányadikat használja (1-től; üresen az első)." />
+<TextBox Text="{Binding NewElementIndex, UpdateSourceTrigger=PropertyChanged}" />
+</StackPanel>
 </Grid>
-<Grid Margin="0,0,0,6" IsEnabled="{Binding IsLocatorNeeded}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0">
-                <TextBlock Text="Újrapróbálkozás" Style="{StaticResource FieldLabelStyle}" />
-                <TextBox Text="{Binding NewRetryCount, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0">
-                <TextBlock Text="Elem sorszáma" Style="{StaticResource FieldLabelStyle}" />
-                <TextBox Text="{Binding NewElementIndex, UpdateSourceTrigger=PropertyChanged}" ToolTip="Több egyező elemnél hányadikat használja (1-től; üresen az első)." />
-                </StackPanel>
+<Grid Margin="0,0,0,5" IsEnabled="{Binding IsLocatorNeeded}">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" Margin="0,0,6,0">
+<TextBlock Text="Tartalék típus" Style="{StaticResource FieldLabelStyle}" ToolTip="Self-healing: ha az elsődleges lokátor nem található, ezt a tartalék lokátort próbálja." />
+<ComboBox ItemsSource="{Binding AvailableLocatorTypes}" SelectedItem="{Binding NewFallbackLocatorType}">
+<ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:LocatorTypeToLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
+</ComboBox>
+</StackPanel>
+<StackPanel Grid.Column="1">
+<TextBlock Text="Tartalék lokátor" Style="{StaticResource FieldLabelStyle}" />
+<TextBox Text="{Binding NewFallbackLocator, UpdateSourceTrigger=PropertyChanged}" />
+</StackPanel>
 </Grid>
-<Grid Margin="0,0,0,6" IsEnabled="{Binding IsLocatorNeeded}"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0">
-                <TextBlock Text="Tartalék típus" Style="{StaticResource FieldLabelStyle}" ToolTip="Self-healing: ha az elsődleges lokátor nem található, ezt a tartalék lokátort próbálja." />
-                <ComboBox ItemsSource="{Binding AvailableLocatorTypes}" SelectedItem="{Binding NewFallbackLocatorType}">
-                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:LocatorTypeToLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-                </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,0,0">
-                <TextBlock Text="Tartalék lokátor" Style="{StaticResource FieldLabelStyle}" ToolTip="Ha az elsődleges lokátor nem található, ezt próbálja." />
-                <TextBox Text="{Binding NewFallbackLocator, UpdateSourceTrigger=PropertyChanged}" />
-                </StackPanel>
-</Grid>
-<StackPanel Margin="0,0,0,6">
+<StackPanel Margin="0,0,0,5">
 <TextBlock Text="Max. időtartam (mp)" Style="{StaticResource FieldLabelStyle}" ToolTip="Teljesítménymérés: ha a lépés ennél tovább tart, hibás lesz (üresen nincs korlát)." />
-<TextBox Text="{Binding NewMaxDuration, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pl. 3 — a lépés (várakozásokkal együtt) legfeljebb 3 mp-ig tarthat." />
+<TextBox Text="{Binding NewMaxDuration, UpdateSourceTrigger=PropertyChanged}" />
 </StackPanel>
-<WrapPanel Margin="0,2,0,6">
-<CheckBox Content="Folytatás hiba esetén" ToolTip="Hiba esetén is folytatódjon a futtatás" IsChecked="{Binding NewContinueOnError}" Margin="0,0,20,0" />
-<CheckBox Content="Várt hiba" ToolTip="A lépésnek hibára kell futnia: hibánál sikeres (zöld), váratlan sikernél hibás (piros)" IsChecked="{Binding NewExpectFailure}" Margin="0,0,20,0" />
-<CheckBox Content="Kihagyás" ToolTip="Kihagyás (ne hajtsa végre a lépést)" IsChecked="{Binding NewSkip}" />
+<WrapPanel Margin="0,0,0,5">
+<CheckBox Content="Folytatás hiba esetén" ToolTip="Hiba esetén is folytatódjon a futtatás" IsChecked="{Binding NewContinueOnError}" Margin="0,0,10,2" />
+<CheckBox Content="Várt hiba" ToolTip="A lépésnek hibára kell futnia: hibánál sikeres (zöld), váratlan sikernél hibás (piros)" IsChecked="{Binding NewExpectFailure}" Margin="0,0,10,2" />
+<CheckBox Content="Kihagyás" ToolTip="Kihagyás (ne hajtsa végre a lépést)" IsChecked="{Binding NewSkip}" Margin="0,0,0,2" />
 </WrapPanel>
-<Grid Margin="0,0,0,6">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,4,0">
-<TextBlock Text="Címke" Style="{StaticResource FieldLabelStyle}" ToolTip="A címke a lépés saját azonosítója (automatikusan generált, felülírható) — más lépések erre hivatkozva ugorhatnak ide. Üresen hagyott ugrás-mező esetén a következő lépés jön." />
-<TextBox Text="{Binding NewLabel, UpdateSourceTrigger=PropertyChanged}" ToolTip="A címke a lépés saját azonosítója (automatikusan generált, felülírható) — más lépések erre hivatkozva ugorhatnak ide." />
+<StackPanel Margin="0,0,0,5">
+<TextBlock Text="Címke" Style="{StaticResource FieldLabelStyle}" ToolTip="A címke a lépés saját azonosítója — más lépések erre hivatkozva ugorhatnak ide." />
+<TextBox Text="{Binding NewLabel, UpdateSourceTrigger=PropertyChanged}" />
 </StackPanel>
-<StackPanel Grid.Column="1" Margin="4,0,4,0">
+<Grid Margin="0,0,0,5">
+<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+<StackPanel Grid.Column="0" Margin="0,0,6,0">
 <TextBlock Text="Siker esetén ugrás" Style="{StaticResource FieldLabelStyle}" />
 <ComboBox ItemsSource="{Binding AvailableGoToLabels}" SelectedItem="{Binding NewOnSuccessGoToLabel}" />
 </StackPanel>
-<StackPanel Grid.Column="2" Margin="4,0,0,0">
+<StackPanel Grid.Column="1">
 <TextBlock Text="Hiba esetén ugrás" Style="{StaticResource FieldLabelStyle}" />
 <ComboBox ItemsSource="{Binding AvailableGoToLabels}" SelectedItem="{Binding NewOnFailureGoToLabel}" />
 </StackPanel>
 </Grid>
-<Grid Margin="0,4,0,0">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-<StackPanel Grid.Column="0" Margin="0,0,8,0">
-<TextBlock Text="Megjegyzés a lépéshez (nem kötelező)" Style="{StaticResource FieldLabelStyle}" />
-<TextBox Text="{Binding NewNote, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" />
+<StackPanel Margin="0,0,0,5">
+<TextBlock Text="Megjegyzés" Style="{StaticResource FieldLabelStyle}" />
+<TextBox Text="{Binding NewNote, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" ToolTip="Megjegyzés a lépéshez (nem kötelező)" />
 </StackPanel>
-<StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+<StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
 <Button Content="Mégse" Style="{StaticResource GhostButtonStyle}" Margin="0,0,6,0"
         Command="{Binding CancelEditCommand}"
         Visibility="{Binding IsEditing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
 <Button Content="{Binding AddButtonLabel}" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding AddStepCommand}" />
 </StackPanel>
-</Grid>
-            </StackPanel>
+</StackPanel>
         </Border>
                 </StackPanel>
             </ScrollViewer>

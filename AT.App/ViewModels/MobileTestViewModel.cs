@@ -398,6 +398,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         AddStepRow(row);
     }
 
+
     private TestStepRow? _editingRow;
 
     /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>

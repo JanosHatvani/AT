@@ -181,6 +181,10 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     [ObservableProperty]
     private bool isRunning;
 
+    /// <summary>Igaz, ha a driver alkalmazást tart megnyitva/csatolva (az "Alkalmazás bezárása" gomb láthatósága).</summary>
+    [ObservableProperty]
+    private bool isAppOpen;
+
     /// <summary>Igaz, amíg a Felvevő mód aktív.</summary>
     [ObservableProperty]
     private bool isRecording;
@@ -279,6 +283,7 @@ public sealed partial class DesktopTestViewModel : ObservableObject
         catch { /* a kiemelés csak kényelmi funkció — hiba esetén csendben kimarad */ }
     }
 
+
     private TestStepRow? _editingRow;
 
     /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
@@ -327,6 +332,11 @@ public sealed partial class DesktopTestViewModel : ObservableObject
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
         Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
+
+        // Az "Alkalmazás bezárása" gomb csak nyitott futó alkalmazásnál látszik — a driver állapotát időnként ellenőrizzük.
+        var appStateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        appStateTimer.Tick += (_, _) => IsAppOpen = _driver.IsRunning;
+        appStateTimer.Start();
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
