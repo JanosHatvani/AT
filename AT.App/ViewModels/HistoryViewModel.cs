@@ -108,8 +108,19 @@ public sealed partial class HistoryViewModel : ObservableObject
         foreach (var record in _allRecords.Where(MatchesFilter))
         {
             var categoryLabel = _categoryService.Categories.FirstOrDefault(c => c.Id == record.CategoryId)?.DisplayName ?? "Kategória nélkül";
-            Runs.Add(new TestRunSummaryRow(record, categoryLabel));
+            var row = new TestRunSummaryRow(record, categoryLabel);
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(TestRunSummaryRow.IsSelectedForCompare))
+                {
+                    OnPropertyChanged(nameof(CompareHint));
+                    CompareSelectedCommand.NotifyCanExecuteChanged();
+                }
+            };
+            Runs.Add(row);
         }
+        OnPropertyChanged(nameof(CompareHint));
+        CompareSelectedCommand.NotifyCanExecuteChanged();
 
         OnPropertyChanged(nameof(HasRuns));
     }
@@ -149,6 +160,80 @@ public sealed partial class HistoryViewModel : ObservableObject
         {
             IsLoading = false;
         }
+    }
+
+    // ===================== FUTÁS-ÖSSZEHASONLÍTÁS =====================
+
+    public string CompareHint
+    {
+        get
+        {
+            var n = Runs.Count(r => r.IsSelectedForCompare);
+            return n switch
+            {
+                0 => "Jelölj ki két futást az összehasonlításhoz.",
+                1 => "Jelölj ki még egy futást.",
+                2 => "Két futás kijelölve.",
+                _ => "Legfeljebb két futást lehet összehasonlítani."
+            };
+        }
+    }
+
+    private bool CanCompare() => Runs.Count(r => r.IsSelectedForCompare) == 2;
+
+    [ObservableProperty]
+    private bool isComparing;
+
+    [ObservableProperty]
+    private string compareHeader = "";
+
+    [ObservableProperty]
+    private string compareSummary = "";
+
+    [ObservableProperty]
+    private bool showOnlyDifferences;
+
+    private List<CompareRow> _allCompareRows = new();
+
+    public ObservableCollection<CompareRow> CompareRows { get; } = new();
+
+    partial void OnShowOnlyDifferencesChanged(bool value) => RefreshCompareRows();
+
+    private void RefreshCompareRows()
+    {
+        CompareRows.Clear();
+        foreach (var row in _allCompareRows.Where(r => !ShowOnlyDifferences || r.IsDifferent))
+            CompareRows.Add(row);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCompare))]
+    private void CompareSelected()
+    {
+        var selected = Runs.Where(r => r.IsSelectedForCompare).OrderBy(r => r.Record.StartedAt).ToList();
+        if (selected.Count != 2)
+            return;
+
+        var older = selected[0];
+        var newer = selected[1];
+
+        if (!string.Equals(older.Record.TestName, newer.Record.TestName, StringComparison.OrdinalIgnoreCase))
+            _notificationService.Show("Figyelem: a két futás különböző tesztből származik — a lépéseket név szerint illesztem.", NotificationType.Warning);
+
+        var comparison = RunComparison.Build(older.Record, newer.Record);
+        _allCompareRows = comparison.Rows.ToList();
+        CompareHeader = $"A: {older.TestName} · {older.StartedAtText}   ↔   B: {newer.TestName} · {newer.StartedAtText}";
+        CompareSummary = comparison.Summary;
+        RefreshCompareRows();
+        IsComparing = true;
+        _notificationService.Show("Összehasonlítás kész — az eredmény a lista fölött látható.", NotificationType.Info);
+    }
+
+    [RelayCommand]
+    private void CloseCompare()
+    {
+        IsComparing = false;
+        foreach (var r in Runs)
+            r.IsSelectedForCompare = false;
     }
 
     // ===================== ÚJRAFUTTATÁS =====================
@@ -245,8 +330,11 @@ public sealed partial class HistoryViewModel : ObservableObject
 }
 
 // UI-oldali wrapper egy TestRunRecord köré, olvasható, előfeldolgozott mezőkkel a listához
-public sealed class TestRunSummaryRow
+public sealed partial class TestRunSummaryRow : ObservableObject
 {
+    [ObservableProperty]
+    private bool isSelectedForCompare;
+
     public TestRunRecord Record { get; }
 
     // Előre feloldott kategória-név (a TestCategory.Id alapján).

@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="AT.App.Views.SavedTestsView"
+<UserControl x:Class="AT.App.Views.SavedTestsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:conv="clr-namespace:AT.App.Converters">
@@ -44,13 +44,17 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <TextBox Grid.Column="0" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                      VerticalAlignment="Center" Margin="0,0,12,0" />
             <Button Grid.Column="1" Content="Frissítés" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding LoadItemsCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
-            <Button Grid.Column="2" Content="Mappa megnyitása" Style="{StaticResource GhostButtonStyle}"
+            <Button Grid.Column="2" Content="Hivatkozások ellenőrzése" Style="{StaticResource GhostButtonStyle}"
+                    ToolTip="Megkeresi a hiányzó tesztekre, makrókra és csomagokra mutató hivatkozásokat"
+                    Command="{Binding CheckReferencesCommand}" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <Button Grid.Column="3" Content="Mappa megnyitása" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding OpenFolderCommand}" VerticalAlignment="Center" />
         </Grid>
 
@@ -60,6 +64,10 @@
         <TextBlock Text="{Binding ProblemsText}" TextWrapping="Wrap" Margin="0,0,0,12"
                    Foreground="{StaticResource Brush.Danger}" Style="{StaticResource SubtleTextStyle}"
                    Visibility="{Binding ProblemsText, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+
+        <TextBlock Text="{Binding ReferenceProblemsText}" TextWrapping="Wrap" Margin="0,0,0,12"
+                   Foreground="{StaticResource Brush.Danger}" Style="{StaticResource SubtleTextStyle}"
+                   Visibility="{Binding ReferenceProblemsText, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
 
         <TextBlock Text="{Binding EmptyText}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap"
                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -101,9 +109,34 @@
                                                Visibility="{Binding Description, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
                                 </StackPanel>
 
-                                <Button Grid.Column="1" Content="{Binding ToggleText}" Style="{StaticResource GhostButtonStyle}"
-                                        Command="{Binding ToggleExpandedCommand}" VerticalAlignment="Top" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <Button Content="{Binding ToggleText}" Style="{StaticResource GhostButtonStyle}"
+                                            Command="{Binding ToggleExpandedCommand}" Margin="0,0,8,0" />
+                                    <Button Content="Átnevezés" Style="{StaticResource GhostButtonStyle}"
+                                            Command="{Binding StartRenameCommand}" Margin="0,0,8,0" />
+                                    <Button Content="Törlés" Style="{StaticResource GhostButtonStyle}"
+                                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" />
+                                </StackPanel>
                             </Grid>
+
+                            <!-- Átnevezés -->
+                            <StackPanel Margin="0,12,0,0"
+                                        Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <TextBlock Text="A teszt új neve" Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,4" />
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0">
+                                        <Button Content="Átnevezés" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                                Command="{Binding DataContext.ConfirmRenameCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Mégse" Style="{StaticResource GhostButtonStyle}"
+                                                Command="{Binding CancelRenameCommand}" />
+                                    </StackPanel>
+                                    <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" />
+                                </DockPanel>
+                                <TextBlock Text="Ha csomag használja a tesztet, a hivatkozást automatikusan átírom az új névre."
+                                           Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
 
                             <!-- Lenyitott: lépések (csak megtekintés) -->
                             <StackPanel Margin="0,14,0,0"

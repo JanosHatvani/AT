@@ -545,7 +545,20 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
         IWebElement? ProbeNow()
         {
             var found = driver.FindElements(ToBy(RequireLocator(step.Locator), step.LocatorType));
-            return found.Count > elementIndex ? found[elementIndex] : null;
+            if (found.Count > elementIndex)
+                return found[elementIndex];
+
+            // Self-healing az ellenőrző lépéseknél is: ha az elsődleges lokátor nem talál, jön a tartalék.
+            if (!string.IsNullOrWhiteSpace(step.FallbackLocator))
+            {
+                var fb = driver.FindElements(ToBy(step.FallbackLocator!, step.FallbackLocatorType));
+                if (fb.Count > elementIndex)
+                {
+                    LastStepUsedFallbackLocator = true;
+                    return fb[elementIndex];
+                }
+            }
+            return null;
         }
 
         // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy): megvárja,
@@ -900,6 +913,49 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             classNameMatchCount: classInfo.count,
             extras: extras
         });";
+
+    /// <summary>Elemkiemelés: a lépés elemét (elsődleges, hiányában tartalék lokátor) a nézetbe görgeti és
+    /// pirosan felvillantja a böngészőben. Igaz, ha megtalálta az elemet. Hibát nem dob.</summary>
+    public Task<bool> HighlightStepElementAsync(TestStep step, CancellationToken cancellationToken = default)
+        => RunOnDriver(d =>
+        {
+            try
+            {
+                var index = Math.Max(0, (step.ElementIndex ?? 1) - 1);
+
+                IWebElement? Find(string? locator, LocatorType type)
+                {
+                    if (string.IsNullOrWhiteSpace(locator))
+                        return null;
+                    try
+                    {
+                        var matches = d.FindElements(ToBy(locator, type));
+                        return index < matches.Count ? matches[index] : null;
+                    }
+                    catch { return null; }
+                }
+
+                var element = Find(step.Locator, step.LocatorType) ?? Find(step.FallbackLocator, step.FallbackLocatorType);
+                if (element is null)
+                    return false;
+
+                ((IJavaScriptExecutor)d).ExecuteScript(@"
+                    var e = arguments[0];
+                    e.scrollIntoView({block: 'center', inline: 'center'});
+                    var o = e.style.outline, s = e.style.boxShadow, n = 0;
+                    var iv = setInterval(function () {
+                        if (n % 2 === 0) { e.style.outline = '3px solid #ff3d71'; e.style.boxShadow = '0 0 12px 4px rgba(255,61,113,.7)'; }
+                        else { e.style.outline = o; e.style.boxShadow = s; }
+                        n++;
+                        if (n >= 6) { clearInterval(iv); e.style.outline = o; e.style.boxShadow = s; }
+                    }, 200);", element);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }, cancellationToken);
 
     /// <summary>Elindítja a böngészőben az egér-figyelést — az Elem-kereső "Inspect indítása" gombja hívja.</summary>
     public Task StartHoverTrackingAsync(CancellationToken cancellationToken = default)

@@ -147,6 +147,12 @@ public sealed class TestStepDto
 
     public bool ShouldSerializeExpectFailure() => ExpectFailure;
 
+    /// <summary>Teljesítménymérés: maximális időtartam másodpercben (lásd TestStep.MaxDurationSeconds), 0 = nincs.</summary>
+    [XmlAttribute("maxDuration")]
+    public double MaxDurationSeconds { get; set; }
+
+    public bool ShouldSerializeMaxDurationSeconds() => MaxDurationSeconds > 0;
+
     [XmlAttribute("skip")]
     public bool Skip { get; set; }
 
@@ -274,6 +280,7 @@ public static class TestSuiteMapper
         FallbackLocatorType = step.FallbackLocatorType,
         ContinueOnError = step.ContinueOnError,
         ExpectFailure = step.ExpectFailure,
+        MaxDurationSeconds = step.MaxDurationSeconds,
         Skip = step.Skip,
         Label = step.Label,
         OnSuccessGoToLabel = step.OnSuccessGoToLabel,
@@ -301,6 +308,7 @@ public static class TestSuiteMapper
         FallbackLocatorType = dto.FallbackLocatorType,
         ContinueOnError = dto.ContinueOnError,
         ExpectFailure = dto.ExpectFailure,
+        MaxDurationSeconds = dto.MaxDurationSeconds,
         Skip = dto.Skip,
         Label = dto.Label,
         OnSuccessGoToLabel = dto.OnSuccessGoToLabel,

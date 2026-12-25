@@ -279,6 +279,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     [ObservableProperty]
     private bool newExpectFailure;
 
+    // Teljesítménymérés: legfeljebb ennyi mp-ig tarthat a lépés (üres/0 = nincs korlát) — lásd TestStep.MaxDurationSeconds.
+    [ObservableProperty]
+    private string newMaxDuration = "";
+
     /// <summary>Ha be van jelölve, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.</summary>
     [ObservableProperty]
     private bool newSkip;
@@ -335,6 +339,62 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
     [RelayCommand]
     private void SelectStep(TestStepRow? row) => SelectedStep = row;
+
+    // ===================== BESZÚRÁS A KIJELÖLT UTÁN + FELVÉTEL SZÜNET =====================
+
+    /// <summary>Ha be van kapcsolva, az új (kézzel felvett vagy rögzített) lépés a kijelölt lépés UTÁN kerül
+    /// be a listába, nem a végére; az új lépés kijelölődik, így a következő is utána jön.</summary>
+    [ObservableProperty]
+    private bool insertAfterSelected = true;
+
+    /// <summary>A felvétel szüneteltetve van: a Felvevő módban végzett műveleteket nem rögzíti.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseButtonLabel))]
+    private bool isRecordingPaused;
+
+    public string PauseButtonLabel => IsRecordingPaused ? "Folytatás" : "Szünet";
+
+    partial void OnIsRecordingChanged(bool value)
+    {
+        if (!value)
+            IsRecordingPaused = false;
+    }
+
+    [RelayCommand]
+    private void TogglePauseRecording()
+    {
+        if (!IsRecording)
+            return;
+
+        IsRecordingPaused = !IsRecordingPaused;
+        _notificationService.Show(
+            IsRecordingPaused ? "Felvétel szüneteltetve — a műveletek nem kerülnek rögzítésre." : "Felvétel folytatódik.",
+            NotificationType.Info);
+    }
+
+    /// <summary>Lépés felvétele a listába a "Beszúrás a kijelölt után" beállítás szerint.</summary>
+    private void AddStepRow(TestStepRow row)
+    {
+        var index = SelectedStep is null ? -1 : Steps.IndexOf(SelectedStep);
+        if (InsertAfterSelected && index >= 0)
+        {
+            Steps.Insert(index + 1, row);
+            SelectedStep = row;
+        }
+        else
+        {
+            Steps.Add(row);
+        }
+    }
+
+    /// <summary>Rögzített lépés felvétele — szünet alatt eldobja.</summary>
+    private void AddRecordedStepRow(TestStepRow row)
+    {
+        if (IsRecordingPaused)
+            return;
+
+        AddStepRow(row);
+    }
 
     private TestStepRow? _editingRow;
 
@@ -745,6 +805,9 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
             ExpectFailure = NewExpectFailure,
+            MaxDurationSeconds = double.TryParse((NewMaxDuration ?? "").Replace(',', '.'),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedMaxDuration) && parsedMaxDuration > 0
+                ? parsedMaxDuration : 0,
             Skip = NewSkip,
             Label = string.IsNullOrWhiteSpace(NewLabel)
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
@@ -764,7 +827,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         }
         else
         {
-            Steps.Add(new TestStepRow { Step = step });
+            AddStepRow(new TestStepRow { Step = step });
         }
 
         CancelEdit();
@@ -788,6 +851,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
         NewExpectFailure = row.Step.ExpectFailure;
+        NewMaxDuration = row.Step.MaxDurationSeconds > 0
+            ? row.Step.MaxDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
         NewSkip = row.Step.Skip;
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
@@ -819,6 +884,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
         NewExpectFailure = false;
+        NewMaxDuration = "";
         NewSkip = false;
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
@@ -1221,6 +1287,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             ExpectFailure = original.ExpectFailure,
+            MaxDurationSeconds = original.MaxDurationSeconds,
             Skip = original.Skip
         };
 
@@ -1915,7 +1982,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: {actionLabel} → {locator}", NotificationType.Success);
     }
 
@@ -1998,7 +2065,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             };
         }
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: {step.Name}", NotificationType.Success);
     }
 
@@ -2044,7 +2111,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         RecordingTextInput = "";
 
         // Ha épp ugyanezt a mezőt figyeltük automatikus felismerésre, azt itt
@@ -2078,7 +2145,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     private void AddPointStepRow(MobileStepAction action, string value)
     {
         var step = BuildPointStep(action, value);
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: {step.Name}", NotificationType.Success);
     }
 
@@ -2166,7 +2233,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show($"Rögzítve: Húzás → {direction}", NotificationType.Success);
     }
 
@@ -2193,7 +2260,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show("Rögzítve: Vissza gomb.", NotificationType.Success);
     }
 
@@ -2223,7 +2290,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Label = AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
         };
 
-        Steps.Add(new TestStepRow { Step = step });
+        AddRecordedStepRow(new TestStepRow { Step = step });
         _notificationService.Show("Rögzítve: Mező kiürítése.", NotificationType.Success);
 
         if (_pendingTypingTarget?.Locator == _lastRecordedLocator)
@@ -2427,6 +2494,9 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewLocatorType = candidate.Type;
         NewLocator = candidate.Value;
         NewElementIndex = candidate.MatchIndex?.ToString() ?? "";
+        var fb = LocatorCandidate.PickFallback(InspectorCandidates.ToList(), candidate);
+        NewFallbackLocator = fb?.Value ?? "";
+        if (fb is not null) NewFallbackLocatorType = fb.Type;
         InspectorCandidates.Clear();
         OnPropertyChanged(nameof(HasInspectorResult));
         IsPicking = false;

@@ -119,8 +119,11 @@ public sealed partial class MacrosViewModel : ObservableObject
             NewMacroName = value.Test.Name;
     }
 
-    public MacrosViewModel(IMacroService macroService, ISavedTestsService savedTestsService, INotificationService notificationService)
+    private readonly IDependencyService _dependencyService;
+
+    public MacrosViewModel(IMacroService macroService, ISavedTestsService savedTestsService, INotificationService notificationService, IDependencyService dependencyService)
     {
+        _dependencyService = dependencyService;
         _macroService = macroService;
         _savedTestsService = savedTestsService;
         _notificationService = notificationService;
@@ -205,10 +208,31 @@ public sealed partial class MacrosViewModel : ObservableObject
         if (item is null)
             return;
 
+        var usage = await _dependencyService.FindMacroUsageAsync(item.Name);
+
+        static string Names(IReadOnlyList<string> names)
+            => string.Join("\n", names.Take(8).Select(n => "  • " + n)) + (names.Count > 8 ? $"\n  … és még {names.Count - 8}" : "");
+
+        var message = $"Biztosan törlöd a(z) „{item.Name}” makrót?";
+        if (usage.IsUsed)
+        {
+            if (usage.Tests.Count > 0)
+                message += $"\n\nTesztek, amelyek futtatják ({usage.Tests.Count}):\n{Names(usage.Tests)}";
+            if (usage.Macros.Count > 0)
+                message += $"\n\nMakrók, amelyek futtatják ({usage.Macros.Count}):\n{Names(usage.Macros)}";
+            if (usage.Schedules.Count > 0)
+                message += $"\n\nÜtemezések, amelyek futtatják ({usage.Schedules.Count}):\n{Names(usage.Schedules)}";
+            message += "\n\nEzek a lépések hibásak lesznek, amíg nem javítod őket.";
+        }
+        else
+        {
+            message += " Nincs olyan teszt, makró vagy ütemezés, ami hivatkozna rá.";
+        }
+
         var confirmed = AT.App.Views.ConfirmDialog.Show(
             Application.Current.MainWindow,
-            "Makró törlése",
-            $"Biztosan törlöd a(z) „{item.Name}” makrót? Azok a tesztek, amik hivatkoznak rá, hibásak lesznek, amíg nem javítod őket.",
+            usage.IsUsed ? "A makró használatban van" : "Makró törlése",
+            message,
             confirmButtonText: "Törlés",
             isDestructive: true);
 

@@ -158,6 +158,10 @@ public sealed partial class WebTestViewModel : ObservableObject
     [ObservableProperty]
     private bool newExpectFailure;
 
+    // Teljesítménymérés: legfeljebb ennyi mp-ig tarthat a lépés (üres/0 = nincs korlát) — lásd TestStep.MaxDurationSeconds.
+    [ObservableProperty]
+    private string newMaxDuration = "";
+
     // Ha be van jelölve, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.
     [ObservableProperty]
     private bool newSkip;
@@ -196,6 +200,84 @@ public sealed partial class WebTestViewModel : ObservableObject
 
     [RelayCommand]
     private void SelectStep(TestStepRow? row) => SelectedStep = row;
+
+    // ===================== BESZÚRÁS A KIJELÖLT UTÁN + FELVÉTEL SZÜNET =====================
+
+    /// <summary>Ha be van kapcsolva, az új (kézzel felvett vagy rögzített) lépés a kijelölt lépés UTÁN kerül
+    /// be a listába, nem a végére; az új lépés kijelölődik, így a következő is utána jön.</summary>
+    [ObservableProperty]
+    private bool insertAfterSelected = true;
+
+    /// <summary>A felvétel szüneteltetve van: a Felvevő módban végzett műveleteket nem rögzíti.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseButtonLabel))]
+    private bool isRecordingPaused;
+
+    public string PauseButtonLabel => IsRecordingPaused ? "Folytatás" : "Szünet";
+
+    partial void OnIsRecordingChanged(bool value)
+    {
+        if (!value)
+            IsRecordingPaused = false;
+    }
+
+    [RelayCommand]
+    private void TogglePauseRecording()
+    {
+        if (!IsRecording)
+            return;
+
+        IsRecordingPaused = !IsRecordingPaused;
+        _notificationService.Show(
+            IsRecordingPaused ? "Felvétel szüneteltetve — a műveletek nem kerülnek rögzítésre." : "Felvétel folytatódik.",
+            NotificationType.Info);
+    }
+
+    /// <summary>Lépés felvétele a listába a "Beszúrás a kijelölt után" beállítás szerint.</summary>
+    private void AddStepRow(TestStepRow row)
+    {
+        var index = SelectedStep is null ? -1 : Steps.IndexOf(SelectedStep);
+        if (InsertAfterSelected && index >= 0)
+        {
+            Steps.Insert(index + 1, row);
+            SelectedStep = row;
+        }
+        else
+        {
+            Steps.Add(row);
+        }
+    }
+
+    /// <summary>Rögzített lépés felvétele — szünet alatt eldobja.</summary>
+    private void AddRecordedStepRow(TestStepRow row)
+    {
+        if (IsRecordingPaused)
+            return;
+
+        AddStepRow(row);
+    }
+
+    /// <summary>Ha be van kapcsolva, a lépés kijelölésekor a böngészőben felvillan a hozzá tartozó elem.</summary>
+    [ObservableProperty]
+    private bool highlightOnSelect = true;
+
+    partial void OnSelectedStepChanged(TestStepRow? value)
+    {
+        if (value is null || !HighlightOnSelect || IsRunning || IsRecording || !_driver.IsRunning)
+            return;
+
+        var step = value.Step;
+        if (string.IsNullOrWhiteSpace(step.Locator) && string.IsNullOrWhiteSpace(step.FallbackLocator))
+            return;
+
+        _ = HighlightAsync(step);
+    }
+
+    private async Task HighlightAsync(TestStep step)
+    {
+        try { await _driver.HighlightStepElementAsync(step); }
+        catch { /* a kiemelés csak kényelmi funkció — hiba esetén csendben kimarad */ }
+    }
 
     private TestStepRow? _editingRow;
 
@@ -425,6 +507,9 @@ public sealed partial class WebTestViewModel : ObservableObject
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
             ExpectFailure = NewExpectFailure,
+            MaxDurationSeconds = double.TryParse((NewMaxDuration ?? "").Replace(',', '.'),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedMaxDuration) && parsedMaxDuration > 0
+                ? parsedMaxDuration : 0,
             Skip = NewSkip,
             Label = string.IsNullOrWhiteSpace(NewLabel)
                 ? AT.Infrastructure.StepFlowResolver.GenerateNextLabel(Steps.Select(r => r.Step).ToList())
@@ -444,7 +529,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         }
         else
         {
-            Steps.Add(new TestStepRow { Step = step });
+            AddStepRow(new TestStepRow { Step = step });
         }
 
         CancelEdit();
@@ -470,6 +555,8 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
         NewExpectFailure = row.Step.ExpectFailure;
+        NewMaxDuration = row.Step.MaxDurationSeconds > 0
+            ? row.Step.MaxDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
         NewSkip = row.Step.Skip;
         NewLabel = row.Step.Label;
         NewOnSuccessGoToLabel = row.Step.OnSuccessGoToLabel;
@@ -499,6 +586,7 @@ public sealed partial class WebTestViewModel : ObservableObject
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
         NewExpectFailure = false;
+        NewMaxDuration = "";
         NewSkip = false;
         NewLabel = "";
         NewOnSuccessGoToLabel = null;
@@ -901,6 +989,7 @@ public sealed partial class WebTestViewModel : ObservableObject
             Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             ExpectFailure = original.ExpectFailure,
+            MaxDurationSeconds = original.MaxDurationSeconds,
             Skip = original.Skip
         };
 
@@ -1521,7 +1610,7 @@ public sealed partial class WebTestViewModel : ObservableObject
                 step.TargetLocatorType = targetLocatorType;
             }
 
-            Steps.Add(new TestStepRow { Step = step });
+            AddRecordedStepRow(new TestStepRow { Step = step });
         }
     }
 
@@ -1552,9 +1641,12 @@ public sealed partial class WebTestViewModel : ObservableObject
             NewLocatorType = type;
             NewLocator = value;
             NewElementIndex = matchIndex?.ToString() ?? "";
+            var fb = AT.App.ViewModels.InspectorWindowViewModel.LastSuggestedFallback;
+            NewFallbackLocator = fb?.Value ?? "";
+            if (fb is not null) NewFallbackLocatorType = fb.Type;
 
             var indexNote = matchIndex.HasValue ? $" (elem sorszáma: {matchIndex})" : "";
-            _notificationService.Show($"Lokátor beillesztve az elem-keresőből{indexNote}.", NotificationType.Success);
+            _notificationService.Show($"Lokátor beillesztve az elem-keresőből{indexNote}." + (fb is not null ? $" Tartalék lokátor automatikusan kitöltve ({fb.Label})." : ""), NotificationType.Success);
         });
 
         window.Show();

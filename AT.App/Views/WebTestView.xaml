@@ -156,8 +156,13 @@
 
                     <TextBox Grid.Column="0" Text="{Binding StepSearchText, UpdateSourceTrigger=PropertyChanged}"
                              ToolTip="Keresés a lépések nevében, lokátorában, értékében, címkéjében, megjegyzésében és hibaüzenetében" />
-                    <CheckBox Grid.Column="1" Content="Csak a hibás lépések" Margin="16,0,0,0" VerticalAlignment="Center"
-                              IsChecked="{Binding ShowOnlyFailedSteps}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <CheckBox Content="Csak a hibás lépések" Margin="16,0,0,0" VerticalAlignment="Center"
+                                  IsChecked="{Binding ShowOnlyFailedSteps}" />
+                        <CheckBox Content="Elemkiemelés" Margin="16,0,0,0" VerticalAlignment="Center"
+                                  ToolTip="A lépés kijelölésekor felvillan a hozzá tartozó elem"
+                                  IsChecked="{Binding HighlightOnSelect}" />
+                    </StackPanel>
                     <Button Grid.Column="2" Content="Szűrő törlése" Style="{StaticResource LinkButtonStyle}"
                             Foreground="{StaticResource Brush.Accent}" Margin="12,0,0,0" VerticalAlignment="Center"
                             Command="{Binding ClearStepFilterCommand}"
@@ -445,6 +450,15 @@
                     <TextBlock Text="{Binding IsRecording, Converter={x:Static conv:RecordingButtonLabelConverter.Instance}}" />
                 </StackPanel>
             </Button>
+            <Button Style="{StaticResource GhostButtonStyle}" Margin="0,0,10,0"
+                    Command="{Binding TogglePauseRecordingCommand}"
+                    ToolTip="A felvétel szüneteltetése: közben a műveletek nem kerülnek rögzítésre"
+                    Visibility="{Binding IsRecording, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                <TextBlock Text="{Binding PauseButtonLabel}" />
+            </Button>
+            <CheckBox Content="Beszúrás a kijelölt után" VerticalAlignment="Center" Margin="0,0,14,0"
+                      ToolTip="Az új lépés a kijelölt lépés után kerül be, nem a lista végére"
+                      IsChecked="{Binding InsertAfterSelected}" />
             <Button Content="Böngésző bezárása" Style="{StaticResource GhostButtonStyle}"
                     Command="{Binding CloseBrowserCommand}" Margin="0,0,10,0" />
             <Button Content="Riport mentése (HTML/PDF)" Style="{StaticResource GhostButtonStyle}"
@@ -595,6 +609,10 @@
                 <TextBox Text="{Binding NewFallbackLocator, UpdateSourceTrigger=PropertyChanged}" />
                 </StackPanel>
 </Grid>
+<StackPanel Margin="0,0,0,6">
+<TextBlock Text="Max. időtartam (mp)" Style="{StaticResource FieldLabelStyle}" ToolTip="Teljesítménymérés: ha a lépés ennél tovább tart, hibás lesz (üresen nincs korlát)." />
+<TextBox Text="{Binding NewMaxDuration, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pl. 3 — a lépés (várakozásokkal együtt) legfeljebb 3 mp-ig tarthat." />
+</StackPanel>
 <WrapPanel Margin="0,2,0,6">
 <CheckBox Content="Folytatás hiba esetén" ToolTip="Hiba esetén is folytatódjon a futtatás" IsChecked="{Binding NewContinueOnError}" Margin="0,0,20,0" />
 <CheckBox Content="Várt hiba" ToolTip="A lépésnek hibára kell futnia: hibánál sikeres (zöld), váratlan sikernél hibás (piros)" IsChecked="{Binding NewExpectFailure}" Margin="0,0,20,0" />

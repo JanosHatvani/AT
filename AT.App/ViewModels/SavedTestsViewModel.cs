@@ -36,6 +36,23 @@ public sealed partial class SavedTestItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(ToggleText))]
     private bool isExpanded;
 
+    // Átnevezés a kártyán belül (lásd SavedTestsViewModel.ConfirmRenameAsync).
+    [ObservableProperty]
+    private bool isRenaming;
+
+    [ObservableProperty]
+    private string newName = "";
+
+    [RelayCommand]
+    private void StartRename()
+    {
+        NewName = Name;
+        IsRenaming = true;
+    }
+
+    [RelayCommand]
+    private void CancelRename() => IsRenaming = false;
+
     public string ToggleText => IsExpanded ? "Lépések elrejtése ▴" : "Lépések megtekintése ▾";
 
     [RelayCommand]
@@ -52,6 +69,7 @@ public sealed partial class SavedTestsViewModel : ObservableObject
     private readonly ISavedTestsService _savedTestsService;
     private readonly ITestCategoryService _categoryService;
     private readonly INotificationService _notificationService;
+    private readonly IDependencyService _dependencyService;
 
     private List<SavedTestItem> _all = new();
 
@@ -86,8 +104,10 @@ public sealed partial class SavedTestsViewModel : ObservableObject
     public SavedTestsViewModel(
         ISavedTestsService savedTestsService,
         ITestCategoryService categoryService,
-        INotificationService notificationService)
+        INotificationService notificationService,
+        IDependencyService dependencyService)
     {
+        _dependencyService = dependencyService;
         _savedTestsService = savedTestsService;
         _categoryService = categoryService;
         _notificationService = notificationService;
@@ -121,6 +141,148 @@ public sealed partial class SavedTestsViewModel : ObservableObject
         catch (Exception ex)
         {
             _notificationService.Show($"A mentett tesztek betöltése sikertelen: {ex.Message}", NotificationType.Error);
+        }
+    }
+
+    // ---------------- Törlés, átnevezés, hivatkozások ellenőrzése ----------------
+
+    // Hibás hivatkozások a tesztek / csomagok / makrók / ütemezések között (a "Hivatkozások ellenőrzése" gomb eredménye).
+    [ObservableProperty]
+    private string? referenceProblemsText;
+
+    private static string ListNames(IReadOnlyList<string> names, int max = 8)
+        => string.Join("\n", names.Take(max).Select(n => "  • " + n)) + (names.Count > max ? $"\n  … és még {names.Count - max}" : "");
+
+    private static string DescribeUsage(TestUsage usage)
+    {
+        var text = "";
+        if (usage.Packs.Count > 0)
+            text += $"\n\nTesztcsomagok, amelyekben szerepel ({usage.Packs.Count}):\n{ListNames(usage.Packs)}";
+        if (usage.Schedules.Count > 0)
+            text += $"\n\nÜtemezések, amelyek ezeken a csomagokon keresztül futtatják ({usage.Schedules.Count}):\n{ListNames(usage.Schedules)}";
+        return text;
+    }
+
+    [RelayCommand]
+    private async Task DeleteAsync(SavedTestItem? item)
+    {
+        if (item is null)
+            return;
+
+        try
+        {
+            var usage = await _dependencyService.FindTestUsageAsync(item.FileName);
+
+            var message = $"Biztosan törlöd a(z) „{item.Name}” tesztet?";
+            if (usage.IsUsed)
+                message += DescribeUsage(usage) + "\n\nA törlés után a csomagokban hibás hivatkozás marad ezekre a tesztekre, amíg ki nem veszed őket.";
+
+            var confirmed = AT.App.Views.ConfirmDialog.Show(
+                System.Windows.Application.Current.MainWindow,
+                usage.IsUsed ? "A teszt használatban van" : "Teszt törlése",
+                message,
+                confirmButtonText: "Törlés",
+                isDestructive: true);
+
+            if (!confirmed)
+                return;
+
+            File.Delete(item.FilePath);
+            await LoadItemsAsync();
+            _notificationService.Show($"Törölve: {item.Name}", NotificationType.Success);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"A törlés sikertelen: {ex.Message}", NotificationType.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmRenameAsync(SavedTestItem? item)
+    {
+        if (item is null)
+            return;
+
+        var newName = item.NewName?.Trim() ?? "";
+        if (newName.Length == 0)
+        {
+            _notificationService.Show("Add meg a teszt új nevét.", NotificationType.Warning);
+            return;
+        }
+
+        if (string.Equals(newName, item.Name, StringComparison.Ordinal))
+        {
+            item.IsRenaming = false;
+            return;
+        }
+
+        try
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var baseName = new string(newName.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray());
+            var oldFileName = item.FileName;
+            var newFileName = baseName + ".xml";
+            var newPath = Path.Combine(Path.GetDirectoryName(item.FilePath)!, newFileName);
+
+            if (File.Exists(newPath) && !string.Equals(newPath, item.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                _notificationService.Show($"Már van „{newFileName}” nevű teszt — adj másik nevet.", NotificationType.Warning);
+                return;
+            }
+
+            var usage = await _dependencyService.FindTestUsageAsync(oldFileName);
+            if (usage.IsUsed)
+            {
+                var confirmed = AT.App.Views.ConfirmDialog.Show(
+                    System.Windows.Application.Current.MainWindow,
+                    "A teszt használatban van",
+                    $"Átnevezed a(z) „{item.Name}” tesztet erre: „{newName}”." + DescribeUsage(usage)
+                    + "\n\nA csomagokban a hivatkozást automatikusan átírom az új fájlnévre. Az ütemezések a csomagokon keresztül követik a változást.",
+                    confirmButtonText: "Átnevezés");
+
+                if (!confirmed)
+                    return;
+            }
+
+            var doc = System.Xml.Linq.XDocument.Load(item.FilePath);
+            doc.Root!.SetAttributeValue("name", newName);
+            doc.Save(newPath);
+
+            if (!string.Equals(newPath, item.FilePath, StringComparison.OrdinalIgnoreCase))
+                File.Delete(item.FilePath);
+
+            var updatedPacks = 0;
+            if (!string.Equals(oldFileName, newFileName, StringComparison.OrdinalIgnoreCase))
+                updatedPacks = await _dependencyService.UpdatePackReferencesAsync(oldFileName, newFileName);
+
+            await LoadItemsAsync();
+            _notificationService.Show(
+                updatedPacks > 0 ? $"Átnevezve. {updatedPacks} csomag hivatkozása frissítve." : "Átnevezve.",
+                NotificationType.Success);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"Az átnevezés sikertelen: {ex.Message}", NotificationType.Error);
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckReferencesAsync()
+    {
+        try
+        {
+            var problems = await _dependencyService.FindBrokenReferencesAsync();
+            ReferenceProblemsText = problems.Count == 0
+                ? null
+                : "Hibás hivatkozások:\n" + string.Join("\n", problems.Select(p => "• " + p));
+
+            _notificationService.Show(
+                problems.Count == 0 ? "Nincs hibás hivatkozás a tesztek, csomagok, makrók és ütemezések között." : $"{problems.Count} hibás hivatkozás található.",
+                problems.Count == 0 ? NotificationType.Success : NotificationType.Warning);
+        }
+        catch (Exception ex)
+        {
+            _notificationService.Show($"A hivatkozások ellenőrzése sikertelen: {ex.Message}", NotificationType.Error);
         }
     }
 

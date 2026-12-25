@@ -1089,7 +1089,20 @@ public sealed class MobileAutomationDriver : IAutomationDriver, IDisposable
         IWebElement? ProbeNow()
         {
             var found = driver.FindElements(ToBy(RequireLocator(step.Locator), step.LocatorType));
-            return found.Count > elementIndex ? found[elementIndex] : null;
+            if (found.Count > elementIndex)
+                return found[elementIndex];
+
+            // Self-healing az ellenőrző lépéseknél is: ha az elsődleges lokátor nem talál, jön a tartalék.
+            if (!string.IsNullOrWhiteSpace(step.FallbackLocator))
+            {
+                var fb = driver.FindElements(ToBy(step.FallbackLocator!, step.FallbackLocatorType));
+                if (fb.Count > elementIndex)
+                {
+                    LastStepUsedFallbackLocator = true;
+                    return fb[elementIndex];
+                }
+            }
+            return null;
         }
 
         // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy).

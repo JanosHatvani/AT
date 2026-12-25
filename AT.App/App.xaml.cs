@@ -34,6 +34,7 @@ public partial class App : Application
         services.AddSingleton<IStepRerunService, StepRerunService>();
         services.AddSingleton<IMacroService, MacroService>();
         services.AddSingleton<ITransferService, TransferService>();
+        services.AddSingleton<IDependencyService, DependencyService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
         services.AddSingleton<AT.Infrastructure.ITestReportService, AT.Infrastructure.TestReportService>();
         services.AddSingleton<AT.Infrastructure.ITestCategoryService, AT.Infrastructure.TestCategoryService>();
@@ -82,6 +83,7 @@ public partial class App : Application
         services.AddSingleton<SavedTestsViewModel>();
         services.AddSingleton<TestPacksViewModel>();
         services.AddSingleton<MacrosViewModel>();
+        services.AddSingleton<SearchViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ScheduledTasksViewModel>();
         services.AddSingleton<SettingsViewModel>();

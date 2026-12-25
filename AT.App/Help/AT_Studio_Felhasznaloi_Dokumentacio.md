@@ -40,6 +40,7 @@ Az oldalsáv elemei fentről lefelé:
 | Mentett tesztek | A mentési mappában lévő tesztek böngészése és megnyitása |
 | Tesztcsomagok | Több teszt együtt futtatása |
 | Makrók | Közös lépéssorozatok kezelése |
+| Keresés | Keresés a tesztekben és a makrókban (lépésnevek, lokátorok, értékek, megjegyzések, változónevek) |
 | Előzmények | Lefutott tesztek eredményei, riportok, újrafuttatás |
 | Ütemezett feladatok | Időzített futtatások kezelése |
 | Beállítások | Mappák, e-mail, téma, alapértékek |
@@ -106,9 +107,10 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 - **Várakozás az elemre:** a kattintás, beírás, kijelölés előtt megvárja, hogy az elem megjelenjen / látható legyen / kattintható legyen / stabil legyen (nem mozog). Az **Kattintható (ajánlott)** beállítás a legtöbb esetben stabilabb tesztet ad. Átmeneti hibánál (például egy felugró réteg takarja az elemet) a timeouton belül újrapróbálja.
 - **Újrapróbálkozás:** hányszor próbálja újra a lépést, ha hibás (0 = nincs újrapróbálás).
 - **Várakozás utána (mp):** a lépés sikeres lefutása után ennyi másodpercet vár, mielőtt a következő lépésre lép (0 = nincs várakozás). Akkor használd, ha nincs olyan elem, amelynek állapotára várhatnál. Ha van (például egy „Betöltés…” felirat, ami eltűnik), jobb a **Várakozás eltűnésre** lépés, mert az azonnal továbbmegy, amint kész. A lépés sorában **Szünet +N mp** jelvény mutatja. A várakozás nem számít bele a lépés futási idejébe.
-- **Tartalék lokátor típusa / Tartalék lokátor:** ha az elsődleges lokátor nem található, ezzel próbálkozik (öngyógyító lépés). Ha a tartalék lokátorral sikerült, figyelmeztetés jelenik meg, hogy érdemes frissíteni az elsődlegest.
+- **Tartalék lokátor típusa / Tartalék lokátor:** ha az elsődleges lokátor nem található, ezzel próbálkozik (öngyógyító lépés). Ha a tartalék lokátorral sikerült, figyelmeztetés jelenik meg, hogy érdemes frissíteni az elsődlegest. Az Elem-keresőből egy jelölt kiválasztásakor a tartalék lokátor **automatikusan kitöltődik** a következő legjobb, egyedi találatú, eltérő típusú jelölttel (utólag átírható). Ütemezett és parancssori futásnál a lépés üzenetében is szerepel: „Tartalék lokátorral sikerült".
 - **Hiba esetén is folytatódjon a futtatás:** a lépés hibája nem állítja le a tesztet.
 - **Várt hiba:** a lépésnek hibára kell futnia. Ha hibára fut, a lépés **sikeresnek (zöldnek)** számít, a sorában „Várt hiba: …" üzenet látszik, és a futás folytatódik. Ha **váratlanul sikerül**, a lépés **hibás (piros)**, és a szokásos hibakezelés érvényes (leállás, vagy a „folytatódjon" / ugrás beállítás szerint). Ilyen lépésnél nincs újrapróbálkozás. Negatív tesztekhez használd (pl. hibás jelszóval a bejelentkezésnek el kell utasítást adnia). A lépés neve mellett „Várt hiba" jelvény látszik. XML-ben: `expectFailure="true"`.
+- **Max. időtartam (mp):** teljesítménymérés. Ha a lépés (a várakozásokkal együtt) ennél tovább tart, **hibás** lesz: „Túl lassú lépés: 4,20 mp, a megengedett legfeljebb 3 mp". Üresen nincs korlát. Navigálásnál ez gyakorlatilag az oldalbetöltési idő korlátja. XML-ben: `maxDuration="3"`.
 - **Kihagyás (ne hajtsa végre):** a lépés a listában marad, de futáskor átugorja.
 
 **Folyamat és megjegyzés fül**
@@ -135,6 +137,10 @@ Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a fut�
 - **↑ Feljebb / ↓ Lejjebb:** a kijelölt lépések blokkja együtt mozog.
 - **Törlés:** megerősítés után törli a kijelölteket.
 - **Kijelölés megszüntetése.**
+
+**Elemkiemelés (Web és Desktop):** a lépéslistában egy lépésre kattintva a böngészőben (Web), illetve az alkalmazás ablakában (Desktop) **felvillan** a lépéshez tartozó elem (az elsődleges, annak hiányában a tartalék lokátor alapján). Ez csak akkor működik, ha a böngésző / alkalmazás nyitva van, és közben nem fut teszt vagy felvétel. A lista fölötti **Elemkiemelés** jelölőnégyzettel kikapcsolható.
+
+**Beszúrás a kijelölt lépés után:** a gombsor **Beszúrás a kijelölt után** jelölőnégyzete mellett az új lépés (kézzel felvett vagy rögzített) a kijelölt lépés mögé kerül, nem a lista végére; az új lépés kijelölődik, így a következő is utána jön. Ha nincs kijelölt lépés, a lista végére kerül. Kikapcsolva mindig a végére kerül.
 
 ### 5.4. Alsó gombsor
 
@@ -198,6 +204,8 @@ A **Böngésző** mezőben választhatsz: **Chrome**, **Firefox** vagy **Edge**.
 ### 6.3. Felvétel (Recorder)
 
 A **Felvétel indítása** gomb (vagy `Ctrl+R`) csatlakozik egy megnyitott böngészőhöz (ha nincs, elindít egyet), és a rajta végzett kattintásokat, gépeléseket automatikusan lépésként a listához adja. A **Felvétel leállítása** után a böngésző bezárul. A felvett lépések utólag szerkeszthetők, törölhetők.
+
+**Felvétel szüneteltetése:** felvétel közben a **Szünet** gombbal megállíthatod a rögzítést (például hogy egy bejelentkezést ne rögzítsen), majd a **Folytatás** gombbal folytathatod. Szünet alatt a böngészőben végzett műveletek nem kerülnek a listába. Ugyanez a gomb a Desktop és a Mobil modulban is elérhető.
 
 ### 6.4. Elem-kereső
 
@@ -501,6 +509,19 @@ Soronként: teszt neve, modul, időpont, időtartam, eredmény, valamint a műve
 A riport a futás lépéseit, eredményeit, időtartamait, hibaüzeneteit és a képernyőképeket tartalmazza. A mentési ablakban választhatod a **HTML** vagy **PDF** formátumot (a kiterjesztés dönt). A PDF-et a gépen lévő **Microsoft Edge** (vagy Google Chrome) készíti; külön telepítés nem kell. Ha egyik böngésző sincs meg, a HTML-mentés továbbra is működik, és a böngészőből is nyomtathatsz PDF-be.
 
 A riport e-mail mellékletként is megérkezik az ütemezett futások után, ha az e-mail értesítés be van kapcsolva.
+
+### 16.2. Futások összehasonlítása
+
+Az **Előzmények** nézetben jelölj be két futást a sorok elején lévő jelölőnégyzettel, majd kattints az **Összehasonlítás** gombra. A lista alatt megjelenik a lépésenkénti összevetés (A = régebbi, B = újabb futás); a lépéseket név szerint illeszti, így egy beszúrt vagy törölt lépés nem csúsztatja el a sorokat. Jelzett eltérések:
+
+- **Új hiba** (piros): a lépés az A futásban nem volt hibás, a B-ben igen.
+- **Javult** (zöld): korábban hibás volt, most nem.
+- **Lassabb / Gyorsabb:** legalább 1,5× és 0,5 mp különbség esetén.
+- **Több próbálkozás** kellett a lépéshez.
+- **A képernyőkép eltér:** a két futás képernyőképének fájltartalma nem azonos.
+- **Új / hiányzó lépés.**
+
+A „Csak az eltérések" jelölőnégyzettel a változatlan sorok elrejthetők.
 
 ## 17. Ütemezett feladatok
 

@@ -220,8 +220,18 @@ public static class MacroRunner
     {
         var resolved = template.ResolveStep(step);
         resolved.CapturedValue = null;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
         await execute(resolved);
+        EnforceMaxDuration(resolved, stopwatch.Elapsed);
         template.CaptureResult(resolved);
+    }
+
+    /// <summary>Teljesítménymérés: ha a lépésnek van megadott maximális időtartama, és ezt túllépte, hibát dob.</summary>
+    public static void EnforceMaxDuration(TestStep step, TimeSpan elapsed)
+    {
+        if (step.MaxDurationSeconds > 0 && elapsed.TotalSeconds > step.MaxDurationSeconds)
+            throw new InvalidOperationException(
+                $"Túl lassú lépés: {elapsed.TotalSeconds:0.00} mp, a megengedett legfeljebb {step.MaxDurationSeconds:0.##} mp.");
     }
 
     public static Task ExecuteAsync(TestStep step, AutomationTarget target, TemplateRun template, Func<TestStep, Task> execute)
@@ -240,7 +250,9 @@ public static class MacroRunner
         {
             var resolved = template.ResolveStep(step);
             resolved.CapturedValue = null;
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var result = await execute(resolved);
+            EnforceMaxDuration(resolved, stopwatch.Elapsed);
             template.CaptureResult(resolved);
             return result;
         }

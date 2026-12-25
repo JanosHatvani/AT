@@ -58,6 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsSavedTestsActive => CurrentViewModel is SavedTestsViewModel;
     public bool IsTestPacksActive => CurrentViewModel is TestPacksViewModel;
     public bool IsMacrosActive => CurrentViewModel is MacrosViewModel;
+    public bool IsSearchActive => CurrentViewModel is SearchViewModel;
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
@@ -119,6 +120,7 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSavedTestsActive));
         OnPropertyChanged(nameof(IsTestPacksActive));
         OnPropertyChanged(nameof(IsMacrosActive));
+        OnPropertyChanged(nameof(IsSearchActive));
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));

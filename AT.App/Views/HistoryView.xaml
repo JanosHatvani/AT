@@ -38,6 +38,78 @@
         <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
         <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,24" TextWrapping="Wrap" />
 
+        <!-- Futás-összehasonlítás -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16"
+                Visibility="{Binding IsComparing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Futások összehasonlítása" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Bezárás" Style="{StaticResource GhostButtonStyle}" Command="{Binding CloseCompareCommand}" />
+                </Grid>
+                <TextBlock Text="{Binding CompareHeader}" Style="{StaticResource SubtleTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding CompareSummary}" FontWeight="SemiBold" Margin="0,6,0,8" TextWrapping="Wrap"
+                           Foreground="{StaticResource Brush.TextPrimary}" />
+                <CheckBox Content="Csak az eltérések" IsChecked="{Binding ShowOnlyDifferences}" Margin="0,0,0,10" />
+
+                <Grid Margin="8,0,0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="160" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="*" MinWidth="200" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Lépés" Style="{StaticResource ColumnHeaderStyle}" />
+                    <TextBlock Grid.Column="1" Text="A (régebbi)" Style="{StaticResource ColumnHeaderStyle}" />
+                    <TextBlock Grid.Column="2" Text="B (újabb)" Style="{StaticResource ColumnHeaderStyle}" />
+                    <TextBlock Grid.Column="3" Text="Eltérés" Style="{StaticResource ColumnHeaderStyle}" />
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding CompareRows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderThickness="4,1,0,0" BorderBrush="{StaticResource Brush.Border}" Padding="8,8">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Tag" Value="{Binding SeverityName}" />
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MinWidth="160" />
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="170" />
+                                        <ColumnDefinition Width="*" MinWidth="200" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding StepName}" TextWrapping="Wrap"
+                                               Foreground="{StaticResource Brush.TextPrimary}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding AText}" Style="{StaticResource SubtleTextStyle}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding BText}" Style="{StaticResource SubtleTextStyle}" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Difference}" TextWrapping="Wrap" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource Brush.Accent}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding SeverityName}" Value="Bad">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Danger}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding SeverityName}" Value="Good">
+                                                        <Setter Property="Foreground" Value="{StaticResource Brush.Success}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
         <Border Style="{StaticResource CardStyle}" Padding="0">
             <StackPanel>
                 <Grid Margin="20,20,20,8">
@@ -46,8 +118,14 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="Futtatások" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="Frissítés" Style="{StaticResource GhostButtonStyle}"
-                            Command="{Binding LoadCommand}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding CompareHint}" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                        <Button Content="Összehasonlítás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                ToolTip="A két kijelölt futás lépésenkénti összevetése"
+                                Command="{Binding CompareSelectedCommand}" />
+                        <Button Content="Frissítés" Style="{StaticResource GhostButtonStyle}"
+                                Command="{Binding LoadCommand}" />
+                    </StackPanel>
                 </Grid>
 
                 <!-- Oszlop-fejléc -->
@@ -82,9 +160,14 @@
                                         <ColumnDefinition Width="300" />
                                     </Grid.ColumnDefinitions>
 
-                                    <TextBlock Grid.Column="0" Text="{Binding TestName}" FontSize="14"
-                                               Foreground="{StaticResource Brush.TextPrimary}"
-                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    <DockPanel Grid.Column="0">
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsSelectedForCompare}"
+                                                  VerticalAlignment="Center" Margin="0,0,10,0"
+                                                  ToolTip="Kijelölés összehasonlításhoz" />
+                                        <TextBlock Text="{Binding TestName}" FontSize="14"
+                                                   Foreground="{StaticResource Brush.TextPrimary}"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </DockPanel>
 
                                     <Border Grid.Column="1" Style="{StaticResource TargetBadgeStyle}"
                                             HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -148,5 +231,6 @@
                            Visibility="{Binding HasRuns, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}" />
             </StackPanel>
         </Border>
+
     </StackPanel>
 </UserControl>

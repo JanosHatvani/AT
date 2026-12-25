@@ -162,6 +162,13 @@ public sealed class TestExecutionService : ITestExecutionService
                     state.Message = expectedFailure
                         ? $"Várt hiba: {template.Mask(outcome.ErrorMessage)}"
                         : template.DescribeCapture(state.Step) ?? state.Message;   // "dokszam = BT-00123"
+                    // Self-healing: ha a lépés csak a tartalék lokátorral sikerült, a riportban is látszik.
+                    if (!expectedFailure && UsedFallbackLocator(target))
+                    {
+                        state.Message = (string.IsNullOrEmpty(state.Message) ? "" : state.Message + " — ")
+                            + "Tartalék lokátorral sikerült (az elsődleges nem található; érdemes frissíteni).";
+                        _notificationService.Show($"{testName}: „{state.Step.Name}” a tartalék lokátorral sikerült.", NotificationType.Warning);
+                    }
                     await CaptureScreenshotIfNeededAsync(target, state, screenshotFolder, isFailure: false);
                 }
                 else
@@ -297,6 +304,14 @@ public sealed class TestExecutionService : ITestExecutionService
                 break;
         }
     }
+
+    private bool UsedFallbackLocator(AutomationTarget target) => target switch
+    {
+        AutomationTarget.Web => _webDriver.LastStepUsedFallbackLocator,
+        AutomationTarget.Desktop => _desktopDriver.LastStepUsedFallbackLocator,
+        AutomationTarget.Android => _mobileDriver.LastStepUsedFallbackLocator,
+        _ => false
+    };
 
     private Task ExecuteStepAsync(AutomationTarget target, TestStep step) => target switch
     {

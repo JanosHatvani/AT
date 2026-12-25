@@ -44,6 +44,10 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
 
     public ObservableCollection<LocatorCandidate> Candidates { get; } = new();
 
+    /// <summary>Az utoljára választott jelölthöz javasolt tartalék lokátor (self-healing) — az
+    /// onChoose visszahívás idejére érvényes; a hívó nézetmodell ebből tölti ki a "Tartalék" mezőt.</summary>
+    public static LocatorCandidate? LastSuggestedFallback { get; private set; }
+
     public bool HasCandidates => Candidates.Count > 0;
 
     // Az ablak fejlécében megjelenő platform-név.
@@ -308,6 +312,7 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         if (candidate is null)
             return;
 
+        LastSuggestedFallback = LocatorCandidate.PickFallback(Candidates, candidate);
         _onChoose(candidate.Type, candidate.Value, candidate.MatchIndex);
         ResetCapture();
     }

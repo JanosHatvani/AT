@@ -959,6 +959,20 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             }
         }
 
+        // Azonnali keresés self-healinggel az ellenőrző/várakozó lépésekhez: ha az elsődleges
+        // lokátor nem talál, a tartalékot is megpróbálja.
+        AutomationElement? TryFindHealing()
+        {
+            var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+            if (el is null && !string.IsNullOrWhiteSpace(step.FallbackLocator))
+            {
+                el = TryFind(window, step.FallbackLocator!, step.FallbackLocatorType, elementIndex);
+                if (el is not null)
+                    LastStepUsedFallbackLocator = true;
+            }
+            return el;
+        }
+
         // Elem-interakció a lépés várakozási stratégiája szerint (lásd WaitStrategy).
         void Interact(Action<AutomationElement> interaction) => WaitStrategyRunner.Interact<AutomationElement>(
             Element, ProbeElement, interaction, IsRetryableInteractionError,
@@ -1010,37 +1024,37 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 return null;
 
             case DesktopStepAction.WaitVisible:
-                RetryOrThrow(() => TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex) is { IsOffscreen: false },
+                RetryOrThrow(() => TryFindHealing() is { IsOffscreen: false },
                     timeout, $"Az elem nem lett látható időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitEnabled:
-                RetryOrThrow(() => TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex) is { IsEnabled: true },
+                RetryOrThrow(() => TryFindHealing() is { IsEnabled: true },
                     timeout, $"Az elem nem lett elérhető időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitClickable:
-                RetryOrThrow(() => TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex) is { IsEnabled: true, IsOffscreen: false },
+                RetryOrThrow(() => TryFindHealing() is { IsEnabled: true, IsOffscreen: false },
                     timeout, $"Az elem nem lett kattintható időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitPresent:
-                RetryOrThrow(() => TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex) is not null,
+                RetryOrThrow(() => TryFindHealing() is not null,
                     timeout, $"Az elem nem jelent meg időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitAbsent:
-                RetryOrThrow(() => TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex) is null,
+                RetryOrThrow(() => TryFindHealing() is null,
                     timeout, $"Az elem nem tűnt el időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitSelected:
-                RetryOrThrow(() => IsSelected(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex)),
+                RetryOrThrow(() => IsSelected(TryFindHealing()),
                     timeout, $"Az elem nem lett kiválasztva időben: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitHasText:
-                RetryOrThrow(() => (GetPropertyValue(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex), "Text") ?? string.Empty)
+                RetryOrThrow(() => (GetPropertyValue(TryFindHealing(), "Text") ?? string.Empty)
                         .Contains(step.Value ?? string.Empty),
                     timeout, $"Az elem nem kapta meg a várt szöveget: {step.Locator}");
                 return null;
@@ -1055,7 +1069,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 string? captured = null;
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementText(el), a => GetPropertyValue(el, a), step.Value, out captured);
                 });
                 step.CapturedValue = captured;
@@ -1065,7 +1079,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.AssertText:
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextEquals(ReadElementText(el), step.Value);
                 });
                 return null;
@@ -1073,7 +1087,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.AssertTextContains:
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return el is null ? $"Az elem nem található: {step.Locator}" : AssertionEngine.CheckTextContains(ReadElementText(el), step.Value);
                 });
                 return null;
@@ -1081,7 +1095,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.AssertVisible:
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return AssertionEngine.CheckVisible(el is not null, el is not null && !el.IsOffscreen, step.Locator ?? string.Empty);
                 });
                 return null;
@@ -1089,7 +1103,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.AssertNotVisible:
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return AssertionEngine.CheckNotVisible(el is not null, el is not null && !el.IsOffscreen, step.Locator ?? string.Empty);
                 });
                 return null;
@@ -1097,7 +1111,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.AssertNumber:
                 AssertionEngine.Poll(timeout, () =>
                 {
-                    var el = TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex);
+                    var el = TryFindHealing();
                     return el is null
                         ? $"Az elem nem található: {step.Locator}"
                         : AssertionEngine.CheckNumber(ReadElementText(el), step.Value);
@@ -1119,13 +1133,13 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 }
 
             case DesktopStepAction.WaitHasValue:
-                RetryOrThrow(() => (GetPropertyValue(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex), "Value") ?? string.Empty)
+                RetryOrThrow(() => (GetPropertyValue(TryFindHealing(), "Value") ?? string.Empty)
                         .Contains(step.Value ?? string.Empty),
                     timeout, $"Az elem nem kapta meg a várt értéket: {step.Locator}");
                 return null;
 
             case DesktopStepAction.WaitHasClass:
-                RetryOrThrow(() => (GetPropertyValue(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex), "ClassName") ?? string.Empty)
+                RetryOrThrow(() => (GetPropertyValue(TryFindHealing(), "ClassName") ?? string.Empty)
                         .Contains(step.Value ?? string.Empty),
                     timeout, $"Az elem class-a nem egyezett időben: {step.Locator}");
                 return null;
@@ -1133,7 +1147,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
             case DesktopStepAction.WaitHasAttribute:
                 {
                     var (attr, val) = ParseKeyValue(step.Value);
-                    RetryOrThrow(() => (GetPropertyValue(TryFind(window, RequireLocator(step.Locator), step.LocatorType, elementIndex), attr) ?? string.Empty)
+                    RetryOrThrow(() => (GetPropertyValue(TryFindHealing(), attr) ?? string.Empty)
                             .Contains(val),
                         timeout, $"Az attribútum nem egyezett időben: {step.Locator} ({attr})");
                     return null;
@@ -1335,6 +1349,31 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 $"Ismeretlen attribútum: '{propertyName}'. Támogatott: Name, AutomationId, ClassName, HelpText, IsEnabled, IsOffscreen, ControlType, Value/Text, IsSelected, IsToggled.")
         };
     }
+
+    /// <summary>Elemkiemeléshez: a lépés elemének (elsődleges, hiányában tartalék lokátor) képernyő-téglalapja
+    /// fizikai pixelben, vagy null, ha nem található. Hibát nem dob.</summary>
+    public Task<System.Drawing.Rectangle?> GetStepElementBoundsAsync(TestStep step, CancellationToken cancellationToken = default)
+        => RunOnWindow(window =>
+        {
+            try
+            {
+                var index = Math.Max(0, (step.ElementIndex ?? 1) - 1);
+                AutomationElement? el = null;
+                if (!string.IsNullOrWhiteSpace(step.Locator))
+                    el = TryFind(window, step.Locator!, step.LocatorType, index);
+                if (el is null && !string.IsNullOrWhiteSpace(step.FallbackLocator))
+                    el = TryFind(window, step.FallbackLocator!, step.FallbackLocatorType, index);
+                if (el is null)
+                    return (System.Drawing.Rectangle?)null;
+
+                var r = el.BoundingRectangle;
+                return r.Width > 0 && r.Height > 0 ? r : (System.Drawing.Rectangle?)null;
+            }
+            catch
+            {
+                return null;
+            }
+        }, cancellationToken);
 
     // ===================== SEGÉDMETÓDUSOK =====================
 

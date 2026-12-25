@@ -75,6 +75,10 @@ public sealed class TestStep
     /// folytatódik; ha váratlanul sikerül, hibás (piros). Ilyenkor nincs újrapróbálkozás.</summary>
     public bool ExpectFailure { get; set; }
 
+    /// <summary>Teljesítménymérés: a lépés legfeljebb ennyi másodpercig tarthat (várakozásokkal együtt).
+    /// Ha lassabb, a lépés hibás ("Túl lassú lépés"). 0 = nincs korlát.</summary>
+    public double MaxDurationSeconds { get; set; }
+
     /// <summary>Ha true, a lépést a futtatás átugorja — meg sem kísérli végrehajtani.</summary>
     public bool Skip { get; set; }
 
@@ -159,6 +163,7 @@ public sealed class TestStep
         WaitStrategy = WaitStrategy,
         ContinueOnError = ContinueOnError,
         ExpectFailure = ExpectFailure,
+        MaxDurationSeconds = MaxDurationSeconds,
         Skip = Skip,
         RetryCount = RetryCount,
         DelayAfterSeconds = DelayAfterSeconds,
