@@ -77,6 +77,34 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private int videoRetentionDays = 30;
 
+    [ObservableProperty]
+    private VideoQuality videoQuality = VideoQuality.Balanced;
+
+    public bool IsVideoQualitySmall
+    {
+        get => VideoQuality == VideoQuality.Small;
+        set { if (value) VideoQuality = VideoQuality.Small; }
+    }
+
+    public bool IsVideoQualityBalanced
+    {
+        get => VideoQuality == VideoQuality.Balanced;
+        set { if (value) VideoQuality = VideoQuality.Balanced; }
+    }
+
+    public bool IsVideoQualityHigh
+    {
+        get => VideoQuality == VideoQuality.High;
+        set { if (value) VideoQuality = VideoQuality.High; }
+    }
+
+    partial void OnVideoQualityChanged(VideoQuality value)
+    {
+        OnPropertyChanged(nameof(IsVideoQualitySmall));
+        OnPropertyChanged(nameof(IsVideoQualityBalanced));
+        OnPropertyChanged(nameof(IsVideoQualityHigh));
+    }
+
     public bool IsVideoNever
     {
         get => VideoMode == VideoRecordMode.Never;
@@ -293,6 +321,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     private string? macrosFolderPath;
 
+    // Ha üres, az Elemtár a mentett tesztek mappájának "Elemtár" almappájába kerül
+    [ObservableProperty]
+    private string? elementCatalogFolderPath;
+
     // Ha üresek, az alapértelmezett (Dokumentumok\AT Studio) "runs" / "reports" / "categories" / "schedules" almappáját használja
     [ObservableProperty]
     private string? runsFolderPath;
@@ -320,6 +352,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string SchedulesEffectivePath => Pick(SchedulesFolderPath, System.IO.Path.Combine(HistoryRootEffective, "schedules"));
     public string SavedTestsEffectivePath => SavedTestsEffective;
     public string MacrosEffectivePath => Pick(MacrosFolderPath, System.IO.Path.Combine(SavedTestsEffective, "Makrók"));
+    public string ElementCatalogEffectivePath => Pick(ElementCatalogFolderPath, System.IO.Path.Combine(SavedTestsEffective, "Elemtár"));
 
     private void RaiseFolderPreviews()
     {
@@ -329,6 +362,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(SchedulesEffectivePath));
         OnPropertyChanged(nameof(SavedTestsEffectivePath));
         OnPropertyChanged(nameof(MacrosEffectivePath));
+        OnPropertyChanged(nameof(ElementCatalogEffectivePath));
     }
 
     partial void OnRunsFolderPathChanged(string? value) => RaiseFolderPreviews();
@@ -337,6 +371,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnSchedulesFolderPathChanged(string? value) => RaiseFolderPreviews();
     partial void OnSavedTestsFolderPathChanged(string? value) => RaiseFolderPreviews();
     partial void OnMacrosFolderPathChanged(string? value) => RaiseFolderPreviews();
+    partial void OnElementCatalogFolderPathChanged(string? value) => RaiseFolderPreviews();
 
     // Futás közben a főablak a tálcára kerül, és a jobb alsó sarokban kis futásablak jelenik meg
     [ObservableProperty]
@@ -1001,9 +1036,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         finally { _isLoadingSettings = wasLoading; }
         VideoFolderPath = s.VideoFolderPath;
         VideoRetentionDays = s.VideoRetentionDays;
+        VideoQuality = s.VideoQuality;
         FfmpegPath = s.FfmpegPath;
         SavedTestsFolderPath = s.SavedTestsFolderPath;
         MacrosFolderPath = s.MacrosFolderPath;
+        ElementCatalogFolderPath = s.ElementCatalogFolderPath;
         RunsFolderPath = s.RunsFolderPath;
         ReportsFolderPath = s.ReportsFolderPath;
         CategoriesFolderPath = s.CategoriesFolderPath;
@@ -1081,6 +1118,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             case "schedules": SchedulesFolderPath = dialog.FolderName; break;
             case "saved": SavedTestsFolderPath = dialog.FolderName; break;
             case "macros": MacrosFolderPath = dialog.FolderName; break;
+            case "elements": ElementCatalogFolderPath = dialog.FolderName; break;
         }
     }
 
@@ -1096,6 +1134,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             "schedules" => SchedulesEffectivePath,
             "saved" => SavedTestsEffectivePath,
             "macros" => MacrosEffectivePath,
+            "elements" => ElementCatalogEffectivePath,
             _ => null
         };
 
@@ -1152,10 +1191,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         s.ScreenshotFolderPath = NullIfEmpty(ScreenshotFolderPath);
         s.VideoMode = VideoMode;
         s.VideoRetentionDays = Math.Max(0, VideoRetentionDays);
+        s.VideoQuality = VideoQuality;
         s.VideoFolderPath = NullIfEmpty(VideoFolderPath);
         s.FfmpegPath = NullIfEmpty(FfmpegPath);
         s.SavedTestsFolderPath = NullIfEmpty(SavedTestsFolderPath);
         s.MacrosFolderPath = NullIfEmpty(MacrosFolderPath);
+        s.ElementCatalogFolderPath = NullIfEmpty(ElementCatalogFolderPath);
         s.RunsFolderPath = NullIfEmpty(RunsFolderPath);
         s.ReportsFolderPath = NullIfEmpty(ReportsFolderPath);
         s.CategoriesFolderPath = NullIfEmpty(CategoriesFolderPath);
@@ -1217,10 +1258,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         ScreenshotFolderPath = null;
         VideoMode = VideoRecordMode.Never;
         VideoRetentionDays = 30;
+        VideoQuality = VideoQuality.Balanced;
         VideoFolderPath = null;
         FfmpegPath = null;
         SavedTestsFolderPath = null;
         MacrosFolderPath = null;
+        ElementCatalogFolderPath = null;
         RunsFolderPath = null;
         ReportsFolderPath = null;
         CategoriesFolderPath = null;

@@ -281,6 +281,10 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     [ObservableProperty]
     private bool newExpectFailure;
 
+    // „Mindig lefut” lépés: hiba után is lefut (lásd TestStep.AlwaysRun).
+    [ObservableProperty]
+    private bool newAlwaysRun;
+
     // Teljesítménymérés: legfeljebb ennyi mp-ig tarthat a lépés (üres/0 = nincs korlát) — lásd TestStep.MaxDurationSeconds.
     [ObservableProperty]
     private string newMaxDuration = "";
@@ -399,6 +403,138 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     }
 
 
+    // ===================== FUTÁSIDŐ-BECSLÉS =====================
+
+    /// <summary>"Becsült futásidő: kb. 12 mp" — a korábbi futások alapján, a lépéslista fejlécében.</summary>
+    [ObservableProperty]
+    private string estimateText = "";
+
+    private CancellationTokenSource? _estimateCts;
+
+    partial void OnTestNameChanged(string value) => _ = RefreshEstimateAsync(delay: true);
+
+    private async Task RefreshEstimateAsync(bool delay = false)
+    {
+        _estimateCts?.Cancel();
+        var cts = _estimateCts = new CancellationTokenSource();
+        try
+        {
+            if (delay)
+                await Task.Delay(700, cts.Token);
+
+            var name = TestName?.Trim() ?? "";
+            var estimate = name.Length == 0
+                ? null
+                : await AT.Infrastructure.RunEstimator.EstimateAsync(_historyService, name, AutomationTarget.Android);
+            if (cts.IsCancellationRequested)
+                return;
+
+            EstimateText = estimate is { } value ? $"· becsült futásidő: kb. {AT.Infrastructure.RunEstimator.Format(value)}" : "";
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // a becslés nem kritikus
+        }
+    }
+
+    private async Task SetRunEstimateAsync(AT.App.Services.RunProgressHandle? progress)
+    {
+        if (progress is null)
+            return;
+
+        try
+        {
+            progress.SetEstimate(await AT.Infrastructure.RunEstimator.EstimateAsync(_historyService, TestName, AutomationTarget.Android));
+        }
+        catch
+        {
+            // a becslés nem kritikus
+        }
+    }
+
+    // ===================== ELEMTÁR (elnevezett lokátorok) =====================
+
+    /// <summary>Az Elemtár ehhez a modulhoz felvett elemei — a lépésszerkesztő "Elemtárból…" listája.</summary>
+    public ObservableCollection<ElementDefinition> CatalogElements { get; } = new();
+
+    /// <summary>Be van jelölve: a lépés az Elemtár elemére hivatkozik (követi a változásait). Alapból az elem adatai a mezőkbe másolódnak.</summary>
+    [ObservableProperty]
+    private bool catalogLinkAsReference;
+
+    /// <summary>A legutóbb az Elemtárból kiválasztott elem (a lépésszerkesztőben jelzi, mi lett kiválasztva).</summary>
+    [ObservableProperty]
+    private string? pickedElementText;
+
+    private ElementDefinition? _pickedElement;
+
+    // Az Elemtár elem-kiválasztó ablaka: csoportfa + kereső, sok elemnél is áttekinthető.
+    [RelayCommand]
+    private void PickCatalogElement()
+    {
+        var window = new AT.App.Views.ElementPickerWindow(ElementCatalog.Entries.Where(e => e.Target == AutomationTarget.Android))
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+
+        if (window.ShowDialog() == true && window.SelectedElement is { } element)
+            ApplyCatalogElement(element);
+    }
+
+    private void ApplyCatalogElement(ElementDefinition value)
+    {
+        if (CatalogLinkAsReference)
+        {
+            // Hivatkozás: a lépés az elem nevére mutat, a lokátort és a tartalékot futáskor az Elemtárból veszi.
+            NewLocatorType = value.LocatorType;
+            NewLocator = ElementCatalog.ToReference(value);
+        }
+        else
+        {
+            // Másolat: az elem adatai a lépés mezőibe kerülnek (a lépés ettől függetlenül működik, az Elemtár későbbi módosítását nem követi).
+            NewLocatorType = value.LocatorType;
+            NewLocator = value.Locator;
+            NewFallbackLocatorType = value.FallbackLocatorType;
+            NewFallbackLocator = value.FallbackLocator ?? string.Empty;
+        }
+
+        _pickedElement = value;
+        PickedElementText = $"{value.FullName} ({(CatalogLinkAsReference ? "hivatkozás" : "másolat")})";
+    }
+
+    /// <summary>A lépés lokátora az Elemtár egy elemére hivatkozik ("@Név")? Ilyenkor a tényleges lokátor és tartalék az Elemtárból jön.</summary>
+    public bool IsCatalogReference => !string.IsNullOrEmpty(CatalogReferenceInfo);
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsCatalogReference))]
+    private string? catalogReferenceInfo;
+
+    partial void OnNewLocatorChanged(string value)
+    {
+        // Ha a lokátort kézzel átírják, már nem a kiválasztott elem adata.
+        if (_pickedElement is not null && value != _pickedElement.Locator && value != ElementCatalog.ToReference(_pickedElement))
+        {
+            _pickedElement = null;
+            PickedElementText = null;
+        }
+
+        RefreshCatalogReferenceInfo();
+    }
+
+    private void RefreshCatalogReferenceInfo()
+        => CatalogReferenceInfo = ElementCatalog.IsReference(NewLocator)
+            ? AT.App.Converters.ElementReferenceInfoConverter.Describe(NewLocator, AutomationTarget.Android, singleLine: false)
+            : null;
+
+    private void RefreshCatalogElements()
+    {
+        CatalogElements.Clear();
+        foreach (var element in ElementCatalog.Entries.Where(e => e.Target == AutomationTarget.Android).OrderBy(e => e.FullName, StringComparer.CurrentCultureIgnoreCase))
+            CatalogElements.Add(element);
+    }
+
     private TestStepRow? _editingRow;
 
     /// <summary>A blokk-lépések (Ha / Ismételd / Amíg … Blokk vége) behúzásának frissítése a lépéslistában.</summary>
@@ -419,7 +555,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     public bool IsValueNeeded => !NoValueActions.Contains(NewAction);
 
     // Formátum-súgó az Érték mező alatt (csak az ellenőrző lépéseknél).
-    public string? ValueHint => AT.Core.Assertions.AssertionHints.For(NewAction.ToString());
+    public string? ValueHint => IsStoreTextAction ? null : AT.Core.Assertions.AssertionHints.For(NewAction.ToString());
     public bool HasValueHint => ValueHint is not null;
     public bool IsSwipeDirection => NewAction == MobileStepAction.Swipe;
 
@@ -450,6 +586,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             RestoreDraft);
         TestStepRow.CheckedChanged += (_, _) => RefreshStepSelectionInfo();
         Steps.CollectionChanged += (_, _) => { RefreshStepSelectionInfo(); RefreshBlockIndents(); };
+        ElementCatalog.Changed += (_, _) => { RefreshCatalogElements(); RefreshCatalogReferenceInfo(); };
+        RefreshCatalogElements();
         _fileService = fileService;
         _savedTestsService = savedTestsService;
         _settingsService = settingsService;
@@ -510,11 +648,31 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     public ObservableCollection<string> AvailableMacros { get; } = new();
 
     public bool IsMacroAction => NewAction == MobileStepAction.RunMacro;
+    // „Érték mentése változóba” lépés: az Érték mezőt a Capture szerkesztő tölti ki (változó, szöveg/attribútum, sor/cella, minta).
+    public bool IsStoreTextAction => NewAction == MobileStepAction.StoreText;
+    public bool IsPlainValueField => IsPlainValue && !IsStoreTextAction;
+
+    private CaptureSpecEditor? _capture;
+    public CaptureSpecEditor Capture => _capture ??= CreateCapture();
+
+    private CaptureSpecEditor CreateCapture()
+    {
+        var editor = new CaptureSpecEditor(new[] { "text", "resource-id", "content-desc", "value", "name" });
+        editor.Changed += () =>
+        {
+            if (IsStoreTextAction)
+                NewValue = editor.Spec;
+        };
+        return editor;
+    }
+
     public bool IsPlainValue => !IsMacroAction && !IsSwipeDirection;
     public bool HasNoMacros => IsMacroAction && AvailableMacros.Count == 0;
 
     [ObservableProperty]
     private string? selectedMacro;
+
+    /// <summary>A makró paraméterei ("név=érték; név=érték") — a lépés Érték mezőjébe a makró neve után, zárójelben kerülnek.</summary>
 
     // A lépés-szerkesztő fülei (Lépés / Várakozás és hibakezelés / Folyamat és megjegyzés)
     [ObservableProperty]
@@ -566,7 +724,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         if (row is null || row.Step.Action != MacroService.ActionName)
             return;
 
-        await InsertMacroStepsAsync(row.Step.Value ?? "", Steps.IndexOf(row));
+        await InsertMacroStepsAsync(row.Step.Value ?? string.Empty, Steps.IndexOf(row));
     }
 
     partial void OnSelectedMacroChanged(string? value)
@@ -602,6 +760,13 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     {
         OnPropertyChanged(nameof(IsMacroAction));
         OnPropertyChanged(nameof(IsPlainValue));
+        OnPropertyChanged(nameof(IsStoreTextAction));
+        OnPropertyChanged(nameof(IsPlainValueField));
+        if (IsStoreTextAction)
+        {
+            Capture.Load(NewValue);
+            NewValue = Capture.Spec;
+        }
         OnPropertyChanged(nameof(HasNoMacros));
         if (IsMacroAction)
             _ = RefreshMacrosAsync();
@@ -797,6 +962,18 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             return;
         }
 
+        if (IsStoreTextAction)
+        {
+            if (string.IsNullOrWhiteSpace(Capture.VariableName) || Capture.HasProblem)
+            {
+                _notificationService.Show(Capture.Problem ?? "Add meg a változó nevét, amibe a kiolvasott érték kerül.", NotificationType.Warning);
+                return;
+            }
+
+            NewValue = Capture.Spec;
+            Variables.EnsureCaptured(Capture.VariableName);
+        }
+
         var step = new TestStep
         {
             Id = _editingRow?.Step.Id ?? Guid.NewGuid().ToString("N"),
@@ -816,6 +993,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             FallbackLocatorType = NewFallbackLocatorType,
             ContinueOnError = NewContinueOnError,
             ExpectFailure = NewExpectFailure,
+            AlwaysRun = NewAlwaysRun,
             MaxDurationSeconds = double.TryParse((NewMaxDuration ?? "").Replace(',', '.'),
                 System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsedMaxDuration) && parsedMaxDuration > 0
                 ? parsedMaxDuration : 0,
@@ -854,6 +1032,8 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewLocatorType = row.Step.LocatorType;
         NewLocator = row.Step.Locator ?? string.Empty;
         NewValue = row.Step.Value ?? string.Empty;
+        if (IsStoreTextAction)
+            Capture.Load(NewValue);
         NewTimeoutSeconds = row.Step.TimeoutSeconds;
         NewElementIndex = row.Step.ElementIndex?.ToString() ?? "";
         NewRetryCount = row.Step.RetryCount;
@@ -863,6 +1043,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocatorType = row.Step.FallbackLocatorType;
         NewContinueOnError = row.Step.ContinueOnError;
         NewExpectFailure = row.Step.ExpectFailure;
+        NewAlwaysRun = row.Step.AlwaysRun;
         NewMaxDuration = row.Step.MaxDurationSeconds > 0
             ? row.Step.MaxDurationSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
         NewSkip = row.Step.Skip;
@@ -896,6 +1077,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         NewFallbackLocatorType = LocatorType.Id;
         NewContinueOnError = false;
         NewExpectFailure = false;
+        NewAlwaysRun = false;
         NewMaxDuration = "";
         NewSkip = false;
         NewLabel = "";
@@ -1163,6 +1345,27 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
     [ObservableProperty]
     private bool isBreakpointPaused;
 
+    // A futás aktuális sablonja (változóértékek) — töréspontnál innen készül a "Változók" panel.
+    private TemplateRun? _runTemplate;
+
+    /// <summary>Töréspontnál megállt futás: a változók eddigi értékei (a titkosak "***"-gal).</summary>
+    public System.Collections.ObjectModel.ObservableCollection<VariableSnapshot> BreakpointVariables { get; } = new();
+
+    [ObservableProperty]
+    private bool hasBreakpointVariables;
+
+    private void RefreshBreakpointVariables()
+    {
+        BreakpointVariables.Clear();
+        if (_runTemplate is not null)
+        {
+            foreach (var item in _runTemplate.Snapshot())
+                BreakpointVariables.Add(item);
+        }
+
+        HasBreakpointVariables = BreakpointVariables.Count > 0;
+    }
+
     [ObservableProperty]
     private string breakpointStepName = string.Empty;
 
@@ -1200,6 +1403,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         _stepOnce = false;
         BreakpointStepName = row.Step.Name;
+        RefreshBreakpointVariables();
         IsBreakpointPaused = true;
         SelectedStep = row;
         _progress.PauseAtBreakpoint(row.Step.Name);
@@ -1299,6 +1503,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             Note = original.Note,
             ContinueOnError = original.ContinueOnError,
             ExpectFailure = original.ExpectFailure,
+            AlwaysRun = original.AlwaysRun,
             MaxDurationSeconds = original.MaxDurationSeconds,
             Skip = original.Skip
         };
@@ -1399,6 +1604,22 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         }
 
         var template = new TemplateRun(variableModels);
+        _runTemplate = template;
+
+        // A teszt megnyitott állapotában kiolvasott értékek: a teljes futás tiszta lappal indul, a részleges futás (Innentől) ezekből.
+        if (startIndex > 0)
+            Variables.SeedSession(template);
+        else
+            Variables.ClearSession();
+
+        var usedBeforeCapture = TemplateRun.FindUsedBeforeCapture(Steps.Select(r => r.Step).ToList(), startIndex, template.RuntimeValues.Keys);
+        if (usedBeforeCapture.Count > 0)
+        {
+            _notificationService.Show(
+                "Figyelem: a(z) " + string.Join(", ", usedBeforeCapture.Select(n => "{{" + n + "}}"))
+                + " változót egy lépés még azelőtt használja, hogy az „Érték mentése változóba” lépés kiolvasta volna. Ellenőrizd a lépések sorrendjét.",
+                NotificationType.Warning);
+        }
 
         // Videófelvétel (ha a Beállításokban be van kapcsolva) — a futás végén áll le.
         var videoRecorder = new AT.Infrastructure.VideoRecorder();
@@ -1411,6 +1632,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
         _abortRequested = false;
         _schedulerService.SetModuleBusy(AutomationTarget.Android, true, RequestAbortFromScheduler);
         _progress = AT.App.Services.RunProgressService.Instance.Begin(TestName, AutomationTarget.Android, Steps.Count, scheduled: false);
+        _ = SetRunEstimateAsync(_progress);
 
         RunStepsCommand.NotifyCanExecuteChanged();
 
@@ -1424,6 +1646,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
             var stepList = Steps.Select(r => r.Step).ToList();
             var currentIndex = startIndex;
             var blockState = new AT.Infrastructure.BlockFlow.State();
+            var cleanupMode = false;   // hiba után: csak a takarító (AlwaysRun) lépések futnak
             var executionCount = 0;
             var hitExecutionLimit = false;
 
@@ -1486,7 +1709,14 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                         var blockFailNext = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
                             stepList, currentIndex, false, row.Step.ContinueOnError, out var blockFailStop);
                         if (blockFailStop)
-                            break;
+                        {
+                            var blockCleanup = AT.Infrastructure.CleanupFlow.NextCleanupIndex(stepList, currentIndex);
+                            if (blockCleanup is null)
+                                break;
+                            cleanupMode = true;
+                            currentIndex = blockCleanup.Value;
+                            continue;
+                        }
                         currentIndex = blockFailNext ?? Steps.Count;
                         continue;
                     }
@@ -1505,6 +1735,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
                 row.Status = TestStatus.Running;
                 _progress?.StepStarted(row.Step.Name);
+                videoRecorder.MarkStep(currentIndex, row.Step.Name);
                 var stopwatch = Stopwatch.StartNew();
                 bool wasSuccess;
 
@@ -1606,11 +1837,29 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
                 if (wasSuccess && row.Step.DelayAfterSeconds > 0)
                     await Task.Delay(TimeSpan.FromSeconds(row.Step.DelayAfterSeconds));
 
+                // Hiba utáni szakasz: hiba után már csak a "Mindig lefut" lépések futnak, egymás után.
+                if (cleanupMode)
+                {
+                    var nextCleanup = AT.Infrastructure.CleanupFlow.NextCleanupIndex(stepList, currentIndex);
+                    if (nextCleanup is null)
+                        break;
+                    currentIndex = nextCleanup.Value;
+                    continue;
+                }
+
                 var nextIndex = AT.Infrastructure.StepFlowResolver.ResolveNextIndex(
                     stepList, currentIndex, wasSuccess, row.Step.ContinueOnError, out var shouldStop);
 
                 if (shouldStop)
-                    break;
+                {
+                    // Hibával leállt a teszt: a hátralévő „mindig lefut” lépések még lefutnak.
+                    var cleanupStart = AT.Infrastructure.CleanupFlow.NextCleanupIndex(stepList, currentIndex);
+                    if (cleanupStart is null)
+                        break;
+                    cleanupMode = true;
+                    currentIndex = cleanupStart.Value;
+                    continue;
+                }
 
                 currentIndex = nextIndex ?? Steps.Count;
             }
@@ -1645,15 +1894,18 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
             var runFailed = Steps.Any(s => s.Status == TestStatus.Failed);
             var keepVideo = _settingsService.Current.VideoMode == AT.Infrastructure.VideoRecordMode.Always || runFailed;
+            videoRecorder.MarkFailedSteps(Steps.Select((s, i) => (s, i)).Where(x => x.s.Status == TestStatus.Failed).Select(x => x.i));
             var videoFile = await videoRecorder.StopAsync(keepVideo);
             _lastVideoPath = videoFile;
             if (videoFile is not null)
-                _notificationService.Show($"Videófelvétel mentve: {videoFile}", NotificationType.Info);
+                _notificationService.Show($"Videófelvétel mentve: {videoFile}{videoRecorder.ChapterSummary}", NotificationType.Info);
             videoRecorder.Dispose();
 
+            Variables.StoreSession(template);
             await Variables.CommitAsync(template, _currentFilePath, _fileService);
 
             await SaveRunToHistoryAsync(startedAt, DateTime.Now);
+            _ = RefreshEstimateAsync();
         }
     }
 
@@ -1790,7 +2042,7 @@ public sealed partial class MobileTestViewModel : ObservableObject, INavigationA
 
         try
         {
-            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription, Variables.ToModels());
+            await _fileService.SaveAsync(dialog.FileName, AutomationTarget.Android, Steps.Select(r => r.Step), TestName, SelectedCategoryId, TestDescription, Variables.ToModels(), recordVersion: true);
             _currentFilePath = dialog.FileName;
             _notificationService.Show("Lépéssor elmentve.", NotificationType.Success);
             DraftService.Instance.MarkClean(AutomationTarget.Android);

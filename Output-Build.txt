@@ -1,0 +1,4 @@
+﻿Build started at 13:38...
+1>------ Build started: Project: AT.App, Configuration: Debug Any CPU ------
+========== Build: 1 succeeded, 0 failed, 6 up-to-date, 0 skipped ==========
+========== Build completed at 13:38 and took 02,294 seconds ==========

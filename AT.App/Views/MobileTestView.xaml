@@ -181,7 +181,10 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="Lépések" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Lépések" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding EstimateText}" Style="{StaticResource SubtleTextStyle}" VerticalAlignment="Center" Margin="10,2,0,0" />
+                    </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <Button Content="Betöltés" Style="{StaticResource GhostButtonStyle}"
                                     Margin="0,0,10,0" Command="{Binding LoadStepsCommand}" />
@@ -195,6 +198,7 @@
                         Background="{StaticResource Brush.Background}"
                         BorderBrush="{StaticResource Brush.Warning}" BorderThickness="1"
                         Visibility="{Binding IsBreakpointPaused, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                    <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -215,6 +219,37 @@
                                     Command="{Binding StopFromBreakpointCommand}" />
                         </StackPanel>
                     </Grid>
+                    <Expander Header="Változók értékei" Margin="0,8,0,0" IsExpanded="True"
+                              Foreground="{StaticResource Brush.TextPrimary}"
+                              Visibility="{Binding HasBreakpointVariables, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                        <ItemsControl ItemsSource="{Binding BreakpointVariables}" Margin="0,6,0,0" MaxHeight="160">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="160">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="200" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{StaticResource Brush.TextPrimary}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Value}" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{StaticResource Brush.TextPrimary}" ToolTip="{Binding Value}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Kind}" Margin="12,0,0,0"
+                                                   Foreground="{StaticResource Brush.TextSecondary}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Expander>
+                    </StackPanel>
                 </Border>
 
                 <!-- ===================== KERESÉS, SZŰRÉS, TÖBBES MŰVELETEK ===================== -->
@@ -360,7 +395,11 @@
                                                         Visibility="{Binding Step.ContinueOnError, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                                     <TextBlock Text="Folytatás" Style="{StaticResource TagBadgeTextStyle}" />
                                                 </Border>
-                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}"
+                                                <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Accent}"
+                                                    Visibility="{Binding Step.AlwaysRun, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                                                <TextBlock Text="Mindig lefut" Style="{StaticResource TagBadgeTextStyle}" />
+                                            </Border>
+                                            <Border Style="{StaticResource TagBadgeStyle}" Background="{StaticResource Brush.Warning}"
                                                         Visibility="{Binding Step.ExpectFailure, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                                                             <TextBlock Text="Várt hiba" Style="{StaticResource TagBadgeTextStyle}" />
                                                 </Border>
@@ -398,7 +437,21 @@
                                                     <TextBlock Text="Self-healing" Style="{StaticResource TagBadgeTextStyle}" />
                                                 </Border>
                                             </WrapPanel>
-                                            <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap">
+                                            <TextBlock Text="{Binding Step, Converter={x:Static conv:ElementReferenceInfoConverter.Instance}}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SubtleTextStyle}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </Trigger>
+                                                        <Trigger Property="Text" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,2,0,0" TextWrapping="Wrap">
                                             <Run Text="Címke:" />
                                             <Run Text="{Binding Step.Label, Mode=OneWay}" FontWeight="SemiBold" />
                                             </TextBlock>
@@ -599,10 +652,19 @@
 <StackPanel Margin="0,0,0,6">
                     <TextBlock Text="Művelet" Style="{StaticResource FieldLabelStyle}" />
                     <ComboBox x:Name="NewActionComboBox" ItemsSource="{Binding AvailableActions}" SelectedItem="{Binding NewAction}">
-                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:MobileStepActionToLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
+                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static conv:StepActionLabelConverter.Instance}}" /></DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                     </StackPanel>
-<Button Margin="0,0,0,6" HorizontalAlignment="Left" Content="Elem-kereső megnyitása" Style="{StaticResource GhostButtonStyle}" Command="{Binding OpenMirrorWindowCommand}" />
+<StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+<Button Margin="0,0,8,0" HorizontalAlignment="Left" Content="Elem-kereső megnyitása" Style="{StaticResource GhostButtonStyle}" Command="{Binding OpenMirrorWindowCommand}" />
+<Button Content="Elemtárból…" Style="{StaticResource GhostButtonStyle}" Command="{Binding PickCatalogElementCommand}" ToolTip="Megnyitja az Elemtár elem-kiválasztóját: csoportokon végigmehetsz, és kereshetsz is." />
+</StackPanel>
+<TextBlock Margin="0,0,0,6" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource Brush.Accent}"
+           Visibility="{Binding PickedElementText, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
+<Run Text="Kiválasztott elem: " FontWeight="SemiBold" /><Run Text="{Binding PickedElementText, Mode=OneWay}" />
+</TextBlock>
+<CheckBox Content="Hivatkozásként (az Elemtár későbbi változásait követi)" IsChecked="{Binding CatalogLinkAsReference}" Margin="0,0,0,6"
+          ToolTip="Alapból az elem lokátora és tartaléka a lépés mezőibe másolódik. Ha bejelölöd, a lépés az Elemtár elemére hivatkozik, így az Elemtárban végzett javítás minden lépésben érvényesül." />
 <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
 <StackPanel Grid.Column="0" Margin="0,0,4,0" IsEnabled="{Binding IsLocatorNeeded}">
                     <TextBlock Text="Lokátor típusa" Style="{StaticResource FieldLabelStyle}" />
@@ -615,9 +677,26 @@
                     <TextBox Text="{Binding NewLocator, UpdateSourceTrigger=PropertyChanged}" ToolTip="resource-id, XPath vagy content-desc." />
                     </StackPanel>
 </Grid>
+<Border Margin="0,0,0,8" Padding="10,8" CornerRadius="6" BorderThickness="1" BorderBrush="{StaticResource Brush.Accent}" Background="{StaticResource Brush.Surface}"
+        Visibility="{Binding IsCatalogReference, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+<StackPanel>
+<TextBlock Text="Az Elemtárból választott elem (a lokátor és a tartalék az Elemtárból jön)" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.Accent}" FontWeight="SemiBold" />
+<TextBlock Text="{Binding CatalogReferenceInfo}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0" Foreground="{StaticResource Brush.TextPrimary}" />
+</StackPanel>
+</Border>
 <StackPanel Margin="0,0,0,6" IsEnabled="{Binding IsValueNeeded}">
                     <TextBlock Text="Érték" Style="{StaticResource FieldLabelStyle}" />
-                    <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsPlainValue, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                    <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsPlainValueField, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                    <StackPanel Visibility="{Binding IsStoreTextAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                        <TextBlock Text="Változó neve (ebbe kerül a kiolvasott érték)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox Text="{Binding Capture.VariableName, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Írd be a változó nevét (betű, szám, alávonás). Ha még nincs ilyen változó, automatikusan felkerül a Változók listára." />
+                        <TextBlock Text="…vagy válassz a már felvett, futás közben kiolvasott változók közül" Style="{StaticResource FieldLabelStyle}" Margin="0,6,0,2" />
+                        <ComboBox ItemsSource="{Binding Variables.CapturedNames}" SelectedItem="{Binding Capture.PickedName, Mode=TwoWay}" />
+                        <TextBlock Text="{Binding Capture.Summary}" Margin="0,8,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}" />
+                        <TextBlock Text="{Binding Capture.Problem}" Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.Danger}"
+                                   Visibility="{Binding Capture.HasProblem, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                    </StackPanel>
                     <ComboBox ItemsSource="{Binding AvailableMacros}" SelectedItem="{Binding SelectedMacro}" Visibility="{Binding IsMacroAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
                     <CheckBox Content="Hivatkozásként (a makró későbbi módosításait követi, a lépései nem szerkeszthetők itt)" IsChecked="{Binding InsertMacroAsReference}" Margin="0,6,0,0" Visibility="{Binding IsMacroAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
                     <TextBlock Text="Ehhez a modulhoz még nincs makró. Hozz létre egyet a Makrók oldalon." Margin="0,4,0,0" FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextMuted}" Visibility="{Binding HasNoMacros, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
@@ -679,6 +758,7 @@
 <WrapPanel Margin="0,0,0,5">
 <CheckBox Content="Folytatás hiba esetén" ToolTip="Hiba esetén is folytatódjon a futtatás" IsChecked="{Binding NewContinueOnError}" Margin="0,0,10,2" />
 <CheckBox Content="Várt hiba" ToolTip="A lépésnek hibára kell futnia: hibánál sikeres (zöld), váratlan sikernél hibás (piros)" IsChecked="{Binding NewExpectFailure}" Margin="0,0,10,2" />
+<CheckBox Content="Mindig lefut (hiba után is)" ToolTip="Akkor is lefut, ha a teszt egy korábbi lépésen hibával leállt (pl. kijelentkezés, teszt-adat törlése)" IsChecked="{Binding NewAlwaysRun}" Margin="0,0,10,2" />
 <CheckBox Content="Kihagyás" ToolTip="Kihagyás (ne hajtsa végre a lépést)" IsChecked="{Binding NewSkip}" Margin="0,0,0,2" />
 </WrapPanel>
 <Grid Margin="0,0,0,5">

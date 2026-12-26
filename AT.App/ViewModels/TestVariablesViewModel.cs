@@ -21,13 +21,15 @@ public sealed partial class TestVariableItem : ObservableObject
         new TestVariableTypeOption(TestVariableType.Random, "Véletlen betű + szám"),
         new TestVariableTypeOption(TestVariableType.RandomNumber, "Véletlen szám"),
         new TestVariableTypeOption(TestVariableType.Uuid, "Egyedi azonosító (GUID)"),
-        new TestVariableTypeOption(TestVariableType.Fixed, "Fix érték")
+        new TestVariableTypeOption(TestVariableType.Fixed, "Fix érték"),
+        new TestVariableTypeOption(TestVariableType.Captured, "Futás közben kiolvasott (lépés tölti ki)")
     };
 
     private static readonly HashSet<string> DerivedNames = new()
     {
         nameof(Token), nameof(Preview), nameof(IsNameInvalid),
-        nameof(IsCounter), nameof(IsDateTime), nameof(IsRandom), nameof(IsFixed), nameof(HasPrefixSuffix), nameof(IsSecretFixed), nameof(IsPlainFixed), nameof(ShowUnreadable)
+        nameof(IsCounter), nameof(IsDateTime), nameof(IsRandom), nameof(IsFixed), nameof(HasPrefixSuffix), nameof(IsSecretFixed), nameof(IsPlainFixed), nameof(ShowUnreadable),
+        nameof(IsCaptured), nameof(HasCurrentValue), nameof(CurrentValueText)
     };
 
     [ObservableProperty] private string _name = "";
@@ -41,12 +43,22 @@ public sealed partial class TestVariableItem : ObservableObject
     [ObservableProperty] private string? _fixedValue;
     [ObservableProperty] private bool _isSecret;
     [ObservableProperty] private bool _secretUnreadable;
+    [ObservableProperty] private string? _description;
+
+    /// <summary>Csak futás közben kiolvasott változónál: a teszt megnyitott állapotában eddig kiolvasott érték (nem mentődik fájlba).</summary>
+    [ObservableProperty] private string? _currentValue;
+
+    public bool IsCaptured => Type == TestVariableType.Captured;
+    public bool HasCurrentValue => IsCaptured && !string.IsNullOrEmpty(CurrentValue);
+    public string CurrentValueText => HasCurrentValue
+        ? "Most: " + CurrentValue
+        : "Még nincs kiolvasott érték — az „Érték mentése változóba” lépés tölti ki futás közben.";
 
     /// <summary>A lépésekbe beírandó helyőrző, pl. {{cikkszam}}.</summary>
     public string Token => string.IsNullOrWhiteSpace(Name) ? "" : "{{" + Name.Trim() + "}}";
 
     /// <summary>Mintaérték: mit adna a változó, ha most futna a teszt.</summary>
-    public string Preview => IsNameInvalid ? "" : IsSecretFixed ? "Titkos érték: a riportban és a naplóban *** jelenik meg." : "Következő érték: " + TemplateRun.Preview(ToModel());
+    public string Preview => IsNameInvalid || IsCaptured ? "" : IsSecretFixed ? "Titkos érték: a riportban és a naplóban *** jelenik meg." : "Következő érték: " + TemplateRun.Preview(ToModel());
 
     public bool IsNameInvalid => !TemplateRun.IsValidName(Name);
     public bool IsCounter => Type == TestVariableType.Counter;
@@ -56,7 +68,7 @@ public sealed partial class TestVariableItem : ObservableObject
     public bool IsSecretFixed => IsFixed && IsSecret;
     public bool IsPlainFixed => IsFixed && !IsSecret;
     public bool ShowUnreadable => IsSecretFixed && SecretUnreadable;
-    public bool HasPrefixSuffix => Type != TestVariableType.Fixed;
+    public bool HasPrefixSuffix => Type is not (TestVariableType.Fixed or TestVariableType.Captured);
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -73,6 +85,7 @@ public sealed partial class TestVariableItem : ObservableObject
     public TestVariable ToModel() => new()
     {
         Name = Name.Trim(),
+        Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
         Type = Type,
         Prefix = string.IsNullOrEmpty(Prefix) ? null : Prefix,
         Suffix = string.IsNullOrEmpty(Suffix) ? null : Suffix,
@@ -87,6 +100,7 @@ public sealed partial class TestVariableItem : ObservableObject
     public static TestVariableItem FromModel(TestVariable v) => new()
     {
         Name = v.Name,
+        Description = v.Description,
         Type = v.Type,
         Prefix = v.Prefix,
         Suffix = v.Suffix,
@@ -114,12 +128,98 @@ public sealed partial class TestVariablesViewModel : ObservableObject
 
     public TestVariablesViewModel()
     {
-        Items.CollectionChanged += (_, _) =>
+        Items.CollectionChanged += (_, e) =>
         {
             OnPropertyChanged(nameof(HasItems));
             OnPropertyChanged(nameof(Header));
+
+            if (e.OldItems is not null)
+                foreach (TestVariableItem old in e.OldItems)
+                    old.PropertyChanged -= OnItemPropertyChanged;
+            if (e.NewItems is not null)
+                foreach (TestVariableItem added in e.NewItems)
+                    added.PropertyChanged += OnItemPropertyChanged;
+
+            RefreshCapturedNames();
         };
     }
+
+    private void OnItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(TestVariableItem.Name) or nameof(TestVariableItem.Type))
+            RefreshCapturedNames();
+    }
+
+    // ===================== FUTÁS KÖZBEN KIOLVASOTT VÁLTOZÓK =====================
+
+    /// <summary>A „Futás közben kiolvasott” típusú változók nevei — az „Érték mentése változóba” lépés választólistája.</summary>
+    public ObservableCollection<string> CapturedNames { get; } = new();
+
+    private void RefreshCapturedNames()
+    {
+        var names = Items
+            .Where(i => i.Type == TestVariableType.Captured && TemplateRun.IsValidName(i.Name))
+            .Select(i => i.Name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        if (names.SequenceEqual(CapturedNames))
+            return;
+
+        CapturedNames.Clear();
+        foreach (var n in names)
+            CapturedNames.Add(n);
+    }
+
+    /// <summary>Ha a lépésben megadott névvel még nincs változó, felveszi „Futás közben kiolvasott” típusúként.</summary>
+    public void EnsureCaptured(string? name)
+    {
+        if (!TemplateRun.IsValidName(name))
+            return;
+
+        var trimmed = name!.Trim();
+        if (Items.Any(i => string.Equals(i.Name?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        Items.Add(new TestVariableItem { Name = trimmed, Type = TestVariableType.Captured });
+    }
+
+    // A teszt megnyitott állapotában kiolvasott értékek (név → érték). SOHA nem kerül fájlba; a teszt betöltésekor,
+    // új teszt kezdésekor vagy az „Értékek törlése” gombra törlődik. Teljes futás tiszta lappal indul, a részleges
+    // futás (Innentől, egy lépés) ebből indul.
+    private readonly Dictionary<string, string> _session = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyDictionary<string, string> SessionValues => _session;
+
+    /// <summary>A futás végén: a kiolvasott értékek átvétele a teszt megnyitott állapotába.</summary>
+    public void StoreSession(TemplateRun run)
+    {
+        foreach (var (name, value) in run.RuntimeValues)
+            _session[name] = value;
+
+        RefreshCurrentValues();
+    }
+
+    /// <summary>Részleges futás előtt: a már kiolvasott értékek visszaadása a futásnak.</summary>
+    public void SeedSession(TemplateRun run) => run.SeedRuntimeValues(_session);
+
+    [RelayCommand]
+    public void ClearSession()
+    {
+        _session.Clear();
+        RefreshCurrentValues();
+    }
+
+    private void RefreshCurrentValues()
+    {
+        foreach (var item in Items)
+            item.CurrentValue = item.Type == TestVariableType.Captured && _session.TryGetValue(item.Name?.Trim() ?? "", out var value) ? value : null;
+
+        OnPropertyChanged(nameof(HasSession));
+    }
+
+    public bool HasSession => _session.Count > 0;
 
     [RelayCommand]
     private void Add()
@@ -180,9 +280,15 @@ public sealed partial class TestVariablesViewModel : ObservableObject
         Items.Clear();
         foreach (var v in variables)
             Items.Add(TestVariableItem.FromModel(v));
+
+        ClearSession();
     }
 
-    public void Clear() => Items.Clear();
+    public void Clear()
+    {
+        Items.Clear();
+        ClearSession();
+    }
 
     /// <summary>
     /// A futás végén hívandó: a felhasznált számlálók új állását beírja a felületre, és — ha a

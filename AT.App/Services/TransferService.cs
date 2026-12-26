@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -417,8 +417,10 @@ public sealed class TransferService : ITransferService
 
             var value = step.Element("Value");
             var current = value?.Value.Trim();
-            if (value is not null && current is not null && macroNameMap.TryGetValue(current, out var mapped)
-                && !string.Equals(mapped, current, StringComparison.Ordinal))
+            if (value is null || current is null)
+                continue;
+
+            if (macroNameMap.TryGetValue(current, out var mapped) && !string.Equals(mapped, current, StringComparison.Ordinal))
                 value.Value = mapped;
         }
     }

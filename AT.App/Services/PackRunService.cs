@@ -49,15 +49,54 @@ public sealed class PackRunService : IPackRunService
     private readonly ITestExecutionService _executionService;
     private readonly ITestSuiteFileService _fileService;
     private readonly ISavedTestsService _savedTestsService;
+    private readonly ITestRunHistoryService _historyService;
 
     public PackRunService(
         ITestExecutionService executionService,
         ITestSuiteFileService fileService,
-        ISavedTestsService savedTestsService)
+        ISavedTestsService savedTestsService,
+        ITestRunHistoryService historyService)
     {
+        _historyService = historyService;
         _executionService = executionService;
         _fileService = fileService;
         _savedTestsService = savedTestsService;
+    }
+
+    // A csomag becsült ideje: a benne lévő tesztek becsült idejének összege (a korábbi futásokból).
+    private async Task EstimatePackAsync(RunProgressHandle packProgress, TestPack pack, string testsFolder)
+    {
+        try
+        {
+            var history = await _historyService.GetAllRunsAsync();
+            var total = TimeSpan.Zero;
+            var known = 0;
+            foreach (var fileName in pack.TestFiles)
+            {
+                try
+                {
+                    var file = await _fileService.LoadAnyAsync(Path.Combine(testsFolder, fileName));
+                    var name = string.IsNullOrWhiteSpace(file.Name) ? Path.GetFileNameWithoutExtension(fileName) : file.Name!;
+                    if (RunEstimator.Estimate(history, name, file.Target) is { } estimate)
+                    {
+                        total += estimate;
+                        known++;
+                    }
+                }
+                catch
+                {
+                    // nem olvasható teszt: a becslésből kimarad
+                }
+            }
+
+            // Csak akkor becsülünk, ha minden tesztre van korábbi futás — részleges összeg félrevezető lenne.
+            if (known > 0 && known == pack.TestFiles.Count)
+                packProgress.SetEstimate(total);
+        }
+        catch
+        {
+            // a becslés nem kritikus
+        }
     }
 
     public async Task<PackRunResult> RunAsync(TestPack pack, IProgress<PackRunProgress>? progress, Func<bool>? shouldAbort, bool isScheduled)
@@ -67,6 +106,7 @@ public sealed class PackRunService : IPackRunService
         // A csomagban futó tesztek a csomag részei: nem külön futásként jelennek meg, és a csomag leállítása őket is leállítja.
         using var packScope = RunProgressService.Instance.EnterParentScope(packProgress);
         var testsFolder = _savedTestsService.ResolveFolder();
+        _ = EstimatePackAsync(packProgress, pack, testsFolder);
         var stopped = false;
         var aborted = false;
 

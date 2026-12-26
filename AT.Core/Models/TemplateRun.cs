@@ -73,7 +73,7 @@ public sealed class TemplateRun
             _runtime[name.Trim()] = value;
     }
 
-    /// <summary>Korábbi futás mentett értékeinek átvétele (részleges futtatásnál, pl. "Futtatás innentől").</summary>
+
     public void SeedRuntimeValues(IReadOnlyDictionary<string, string>? values)
     {
         if (values is null)
@@ -119,6 +119,53 @@ public sealed class TemplateRun
         return text;
     }
 
+    /// <summary>
+    /// A futás eddig feloldott változóinak pillanatképe (töréspontnál a „Változók” panelhez). NEM fogyaszt számlálót és nem állít elő új értéket:
+    /// csak azt mutatja, ami már felhasználásra került; a még nem használt változó „(még nincs értéke)” jelzést kap.
+    /// A titkos változók és titkos értékek mindig „***”-gal jelennek meg.
+    /// </summary>
+    public IReadOnlyList<VariableSnapshot> Snapshot()
+    {
+        var list = new List<VariableSnapshot>();
+
+        foreach (var variable in _variables.Values.OrderBy(v => v.Name, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (variable.IsSecret)
+            {
+                list.Add(new VariableSnapshot(variable.Name, MaskText, "titkos változó"));
+                continue;
+            }
+
+            if (_runtime.TryGetValue(variable.Name, out var runtimeValue))
+                list.Add(new VariableSnapshot(variable.Name, Mask(runtimeValue) ?? "", "futás közben mentett"));
+            else if (_cache.TryGetValue("var|" + variable.Name.ToLowerInvariant(), out var cached))
+                list.Add(new VariableSnapshot(variable.Name, Mask(cached) ?? "", "teszt-változó"));
+            else
+                list.Add(new VariableSnapshot(variable.Name, "(még nincs értéke)",
+                    variable.Type == TestVariableType.Captured ? "futás közben kiolvasott" : "teszt-változó", false));
+        }
+
+        // Futás közben mentett értékek, amelyekhez nincs teszt-változó.
+        foreach (var (name, value) in _runtime.OrderBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (!_variables.ContainsKey(name))
+                list.Add(new VariableSnapshot(name, Mask(value) ?? "", "futás közben mentett"));
+        }
+
+        // Beépített helyőrzők, amelyek már felhasználásra kerültek ({{datum}}, {{uuid}}…).
+        foreach (var (key, value) in _cache.OrderBy(x => x.Key, StringComparer.CurrentCultureIgnoreCase))
+        {
+            if (key.StartsWith("var|", StringComparison.Ordinal))
+                continue;
+
+            var parts = key.Split('|', 2);
+            var label = parts.Length > 1 && parts[1].Length > 0 ? $"{parts[0]}:{parts[1]}" : parts[0];
+            list.Add(new VariableSnapshot(label, Mask(value) ?? "", "beépített"));
+        }
+
+        return list;
+    }
+
     /// <summary>A futás során felhasznált számlálók új ("következő") értéke, név szerint.</summary>
     public IReadOnlyDictionary<string, long> CounterNextValues => _counterNext;
 
@@ -158,7 +205,9 @@ public sealed class TemplateRun
     /// mezőkkel. Ha nincs benne helyőrző, magát az eredeti lépést adja vissza (nincs másolás).
     /// Az eredeti lépés sosem módosul — a lépéslistában és a mentett XML-ben a {{név}} marad.
     /// </summary>
-    public TestStep ResolveStep(TestStep step)
+    public TestStep ResolveStep(TestStep step) => ElementCatalog.Resolve(ResolveTokens(step));
+
+    private TestStep ResolveTokens(TestStep step)
     {
         if (!HasToken(step))
             return step;
@@ -220,6 +269,62 @@ public sealed class TemplateRun
         return unknown;
     }
 
+    /// <summary>
+    /// Azok a futás közben kiolvasott változók, amelyeket egy lépés még azelőtt használ, hogy egy „Érték mentése változóba” lépés
+    /// (a listában előtte) kiolvasta volna őket. A <paramref name="startIndex"/>-nél kezdődő futásra vizsgál; az
+    /// <paramref name="alreadyKnown"/> nevek (a teszt megnyitott állapotában már kiolvasott értékek) rendben vannak.
+    /// Csak figyelmeztetésre való: az ugrások miatt a tényleges sorrend eltérhet a lista sorrendjétől.
+    /// </summary>
+    public static IReadOnlyList<string> FindUsedBeforeCapture(IReadOnlyList<TestStep> steps, int startIndex, IEnumerable<string> alreadyKnown)
+    {
+        var captureNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var s in steps.Where(s => s.Action == AT.Core.Assertions.CaptureEngine.ActionName))
+        {
+            var n = AT.Core.Assertions.CaptureEngine.ParseName(s.Value);
+            if (n.Length > 0)
+                captureNames.Add(n);
+        }
+
+        var available = new HashSet<string>(alreadyKnown, StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+
+        for (var i = Math.Max(0, startIndex); i < steps.Count; i++)
+        {
+            var step = steps[i];
+            if (step.Skip)
+                continue;
+
+            var fields = step.Action == AT.Core.Assertions.CaptureEngine.ActionName
+                ? new[] { step.Locator, step.TargetLocator, step.FallbackLocator }
+                : new[] { step.Value, step.Locator, step.TargetLocator, step.FallbackLocator };
+
+            foreach (var text in fields)
+            {
+                if (string.IsNullOrEmpty(text))
+                    continue;
+
+                foreach (Match m in TokenRegex.Matches(text))
+                {
+                    var name = m.Groups[1].Value;
+                    if (captureNames.Contains(name) && !available.Contains(name)
+                        && !problems.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        problems.Add(name);
+                    }
+                }
+            }
+
+            if (step.Action == AT.Core.Assertions.CaptureEngine.ActionName)
+            {
+                var n = AT.Core.Assertions.CaptureEngine.ParseName(step.Value);
+                if (n.Length > 0)
+                    available.Add(n);
+            }
+        }
+
+        return problems;
+    }
+
     public static bool IsValidName(string? name)
     {
         if (string.IsNullOrWhiteSpace(name))
@@ -243,7 +348,13 @@ public sealed class TemplateRun
     private string? ResolveToken(string name, string? arg)
     {
         if (_variables.TryGetValue(name, out var variable))
+        {
+            // A futás közben kiolvasott változónak addig nincs értéke, amíg a kiolvasó lépés le nem futott — a helyőrző marad.
+            if (variable.Type == TestVariableType.Captured)
+                return null;
+
             return BuildValue(variable);
+        }
 
         return name.ToLowerInvariant() switch
         {
@@ -367,6 +478,7 @@ public sealed class TemplateRun
         WaitStrategy = s.WaitStrategy,
         ContinueOnError = s.ContinueOnError,
         ExpectFailure = s.ExpectFailure,
+        AlwaysRun = s.AlwaysRun,
         MaxDurationSeconds = s.MaxDurationSeconds,
         Skip = s.Skip,
         RetryCount = s.RetryCount,
@@ -380,3 +492,6 @@ public sealed class TemplateRun
         Note = s.Note
     };
 }
+
+/// <summary>Egy változó neve, aktuális (maszkolt) értéke és eredete — töréspontnál a felületen jelenik meg.</summary>
+public sealed record VariableSnapshot(string Name, string Value, string Kind, bool HasValue = true);

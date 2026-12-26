@@ -99,7 +99,7 @@
         </Style>
     </UserControl.Resources>
 
-    <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+    <StackPanel>
         <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
         <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,24" TextWrapping="Wrap" />
 
@@ -239,6 +239,21 @@
                         </Grid>
                         <TextBlock Text="{Binding MacrosEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
                         <TextBlock Text="A Makrók oldal közös lépéssorozatai. Ha üres, a mentett tesztek „Makrók” almappája." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="Elemtár" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,4" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding ElementCatalogFolderPath, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                            <Button Grid.Column="1" Content="Tallózás" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                                    Command="{Binding BrowseFolderCommand}" CommandParameter="elements" />
+                            <Button Grid.Column="2" Content="Megnyitás" Style="{StaticResource GhostButtonStyle}"
+                                    Command="{Binding OpenFolderCommand}" CommandParameter="elements" />
+                        </Grid>
+                        <TextBlock Text="{Binding ElementCatalogEffectivePath, StringFormat='Használt mappa: {0}'}" Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="Az Elemtár fájlja (elemtar.xml) ebben a mappában van, így közös hálózati mappába téve a csapat együtt használhatja. Ha üres, a mentett tesztek „Elemtár” almappája. Az új mappa az Elemtár oldal megnyitásakor, illetve a program újraindításakor lép érvénybe." Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" />
                         <TextBlock Text="Ha átállítasz egy mappát, a program onnantól az újban dolgozik. A régi mappa fájljait nem helyezi át, azokat kézzel másold át."
                                    Style="{StaticResource FieldHintStyle}" TextWrapping="Wrap" Margin="0,16,0,0" />
                     </StackPanel>

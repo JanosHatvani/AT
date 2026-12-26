@@ -75,6 +75,10 @@ public sealed class TestStep
     /// folytatódik; ha váratlanul sikerül, hibás (piros). Ilyenkor nincs újrapróbálkozás.</summary>
     public bool ExpectFailure { get; set; }
 
+    /// <summary>Takarító lépés: akkor is lefut, ha a teszt egy korábbi lépésen hibával leállt (pl. kijelentkezés,
+    /// teszt-adat törlése). Sikeres futásnál a helyén fut, mint bármelyik lépés. Lásd CleanupFlow.</summary>
+    public bool AlwaysRun { get; set; }
+
     /// <summary>Teljesítménymérés: a lépés legfeljebb ennyi másodpercig tarthat (várakozásokkal együtt).
     /// Ha lassabb, a lépés hibás ("Túl lassú lépés"). 0 = nincs korlát.</summary>
     public double MaxDurationSeconds { get; set; }
@@ -163,6 +167,7 @@ public sealed class TestStep
         WaitStrategy = WaitStrategy,
         ContinueOnError = ContinueOnError,
         ExpectFailure = ExpectFailure,
+        AlwaysRun = AlwaysRun,
         MaxDurationSeconds = MaxDurationSeconds,
         Skip = Skip,
         RetryCount = RetryCount,

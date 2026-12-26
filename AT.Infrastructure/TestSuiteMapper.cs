@@ -40,6 +40,10 @@ public sealed class TestSuiteFile
     [XmlAttribute("savedAtUtc")]
     public DateTime SavedAtUtc { get; set; } = DateTime.UtcNow;
 
+    /// <summary>A mentő gép neve (Environment.MachineName). Régi fájloknál hiányzik, ilyenkor null.</summary>
+    [XmlAttribute("savedBy")]
+    public string? SavedBy { get; set; }
+
     [XmlAttribute("formatVersion")]
     public int FormatVersion { get; set; } = 1;
 
@@ -55,6 +59,9 @@ public sealed class TestVariableDto
 
     [XmlAttribute("type")]
     public TestVariableType Type { get; set; }
+
+    [XmlAttribute("description")]
+    public string? Description { get; set; }
 
     [XmlAttribute("prefix")]
     public string? Prefix { get; set; }
@@ -147,6 +154,12 @@ public sealed class TestStepDto
 
     public bool ShouldSerializeExpectFailure() => ExpectFailure;
 
+    /// <summary>„Mindig lefut” lépés: hiba után is lefut (lásd TestStep.AlwaysRun).</summary>
+    [XmlAttribute("alwaysRun")]
+    public bool AlwaysRun { get; set; }
+
+    public bool ShouldSerializeAlwaysRun() => AlwaysRun;
+
     /// <summary>Teljesítménymérés: maximális időtartam másodpercben (lásd TestStep.MaxDurationSeconds), 0 = nincs.</summary>
     [XmlAttribute("maxDuration")]
     public double MaxDurationSeconds { get; set; }
@@ -225,6 +238,7 @@ public static class TestSuiteMapper
     public static TestVariableDto ToDto(TestVariable v) => new()
     {
         Name = v.Name,
+        Description = v.Description,
         Type = v.Type,
         Prefix = v.Prefix,
         Suffix = v.Suffix,
@@ -249,6 +263,7 @@ public static class TestSuiteMapper
         return new TestVariable
         {
             Name = dto.Name,
+            Description = dto.Description,
             Type = dto.Type,
             Prefix = dto.Prefix,
             Suffix = dto.Suffix,
@@ -280,6 +295,7 @@ public static class TestSuiteMapper
         FallbackLocatorType = step.FallbackLocatorType,
         ContinueOnError = step.ContinueOnError,
         ExpectFailure = step.ExpectFailure,
+        AlwaysRun = step.AlwaysRun,
         MaxDurationSeconds = step.MaxDurationSeconds,
         Skip = step.Skip,
         Label = step.Label,
@@ -308,6 +324,7 @@ public static class TestSuiteMapper
         FallbackLocatorType = dto.FallbackLocatorType,
         ContinueOnError = dto.ContinueOnError,
         ExpectFailure = dto.ExpectFailure,
+        AlwaysRun = dto.AlwaysRun,
         MaxDurationSeconds = dto.MaxDurationSeconds,
         Skip = dto.Skip,
         Label = dto.Label,

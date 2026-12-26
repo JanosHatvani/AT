@@ -17,6 +17,7 @@ public sealed partial class MacroItem : ObservableObject
     public required MacroInfo Info { get; init; }
     public string Name => Info.Name;
     public string StepCountText => $"{Info.Steps.Count} lépés";
+
     public string ModifiedText => Info.Modified.ToString("yyyy.MM.dd. HH:mm");
 
     public string TargetLabel => Info.Target switch
@@ -169,6 +170,7 @@ public sealed partial class MacrosViewModel : ObservableObject
             _notificationService.Show("Adj nevet a makrónak.", NotificationType.Warning);
             return;
         }
+
 
         if (SelectedSource.Test.Steps.Count == 0)
         {

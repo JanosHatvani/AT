@@ -10,6 +10,29 @@ namespace AT.Infrastructure;
 public sealed class VideoRecorder : IDisposable
 {
     private Process? _process;
+    private string? _ffmpegPath;
+
+    // Fejezetjelölők: a lépések kezdete a felvételhez képest.
+    private readonly Stopwatch _procWatch = new();
+    private TimeSpan _videoOffset;
+    private readonly List<VideoChapter> _chapters = new();
+    private TimeSpan _endElapsed;
+
+    /// <summary>Egy lépés a videóban: mikor kezdődött (a videó elejétől) és hibás lett-e.</summary>
+    public sealed class VideoChapter
+    {
+        public required int StepIndex { get; init; }
+        public required string Title { get; init; }
+        public required TimeSpan RawStart { get; init; }
+        public TimeSpan Start { get; set; }
+        public bool Failed { get; set; }
+    }
+
+    /// <summary>A rögzített lépés-időpontok (a felvétel leállítása után a videó idejében).</summary>
+    public IReadOnlyList<VideoChapter> Chapters => _chapters;
+
+    /// <summary>A fejezetlista szöveges változata (mm:ss  ✔/✖ lépés) — a videó mellett, ".fejezetek.txt" néven.</summary>
+    public string? ChaptersFilePath { get; private set; }
 
     /// <summary>A kész felvétel fájlja (a Start után ismert).</summary>
     public string? FilePath { get; private set; }
@@ -115,7 +138,21 @@ public sealed class VideoRecorder : IDisposable
                 return "Az ffmpeg nem indítható.";
 
             // A kimenetet el kell nyelni, különben a puffer megtelik és az ffmpeg megáll.
-            _process.ErrorDataReceived += (_, _) => { };
+            _ffmpegPath = ffmpeg;
+            _procWatch.Restart();
+            _videoOffset = TimeSpan.Zero;
+
+            // Az ffmpeg indulása és az első képkocka között eltelik némi idő; az "Output #0" sor az indulás végét jelzi,
+            // ehhez igazítjuk a lépések időpontjait, hogy a jelölők a videóban pontosabban essenek a lépésekre.
+            var offsetSet = false;
+            _process.ErrorDataReceived += (_, e) =>
+            {
+                if (!offsetSet && e.Data is { } line && line.StartsWith("Output #0", StringComparison.Ordinal))
+                {
+                    offsetSet = true;
+                    _videoOffset = _procWatch.Elapsed;
+                }
+            };
             _process.OutputDataReceived += (_, _) => { };
             _process.BeginErrorReadLine();
             _process.BeginOutputReadLine();
@@ -179,6 +216,124 @@ public sealed class VideoRecorder : IDisposable
     private static readonly System.Text.RegularExpressions.Regex OwnFileName =
         new(@"_\d{8}_\d{6}\.mp4$", System.Text.RegularExpressions.RegexOptions.Compiled);
 
+    /// <summary>Egy lépés kezdetének rögzítése (fejezetjelölő). Ha nincs felvétel, nem csinál semmit.</summary>
+    public void MarkStep(int stepIndex, string title)
+    {
+        if (_process is null)
+            return;
+
+        lock (_chapters)
+            _chapters.Add(new VideoChapter { StepIndex = stepIndex, Title = title, RawStart = _procWatch.Elapsed });
+    }
+
+    /// <summary>A futás végén: megjelöli a hibás lépések fejezeteit (a lépések sorszáma a lépéslistában).</summary>
+    public void MarkFailedSteps(IEnumerable<int> failedStepIndexes)
+    {
+        var failed = failedStepIndexes.ToHashSet();
+        lock (_chapters)
+        {
+            foreach (var chapter in _chapters.Where(ch => failed.Contains(ch.StepIndex)))
+                chapter.Failed = true;
+        }
+    }
+
+    /// <summary>Rövid összegzés az értesítéshez: az első hibás lépés ideje a videóban (üres, ha nincs hiba vagy fejezet).</summary>
+    public string ChapterSummary
+    {
+        get
+        {
+            var first = _chapters.FirstOrDefault(ch => ch.Failed);
+            return first is null
+                ? ""
+                : $"\nElső hibás lépés a videóban: {FormatTime(first.Start)} — {first.Title}" + (ChaptersFilePath is null ? "" : "\nFejezetlista: " + ChaptersFilePath);
+        }
+    }
+
+    private static string FormatTime(TimeSpan time)
+        => time.TotalHours >= 1 ? $"{(int)time.TotalHours}:{time.Minutes:00}:{time.Seconds:00}" : $"{time.Minutes:00}:{time.Seconds:00}";
+
+    private void ComputeChapterTimes()
+    {
+        lock (_chapters)
+        {
+            foreach (var chapter in _chapters)
+                chapter.Start = chapter.RawStart > _videoOffset ? chapter.RawStart - _videoOffset : TimeSpan.Zero;
+        }
+    }
+
+    // Szöveges fejezetlista a videó mellé + beágyazott fejezetek az MP4-be (a lejátszók fejezetmenüje; a hibás lépések "✖" jelzéssel).
+    private async Task WriteChaptersAsync(string videoPath)
+    {
+        List<VideoChapter> chapters;
+        lock (_chapters)
+            chapters = _chapters.OrderBy(ch => ch.Start).ToList();
+
+        if (chapters.Count == 0)
+            return;
+
+        try
+        {
+            var lines = chapters.Select(ch => $"{FormatTime(ch.Start)}  {(ch.Failed ? "✖ HIBA" : "✔")}  {ch.Title}");
+            var listPath = Path.ChangeExtension(videoPath, ".fejezetek.txt");
+            await File.WriteAllLinesAsync(listPath, lines, new System.Text.UTF8Encoding(true));
+            ChaptersFilePath = listPath;
+        }
+        catch { /* a fejezetlista sosem buktathatja el a futást */ }
+
+        if (_ffmpegPath is null)
+            return;
+
+        try
+        {
+            var total = _endElapsed > _videoOffset ? _endElapsed - _videoOffset : TimeSpan.Zero;
+            var meta = new System.Text.StringBuilder(";FFMETADATA1\n");
+            for (var i = 0; i < chapters.Count; i++)
+            {
+                var start = (long)chapters[i].Start.TotalMilliseconds;
+                var end = i + 1 < chapters.Count ? (long)chapters[i + 1].Start.TotalMilliseconds : (long)Math.Max(total.TotalMilliseconds, start + 1000);
+                if (end <= start)
+                    end = start + 1;
+
+                var title = (chapters[i].Failed ? "✖ HIBA — " : "✔ ") + chapters[i].Title;
+                title = title.Replace("\\", "\\\\").Replace("=", "\\=").Replace(";", "\\;").Replace("#", "\\#").Replace("\n", " ").Replace("\r", " ");
+                meta.Append("[CHAPTER]\nTIMEBASE=1/1000\nSTART=").Append(start).Append("\nEND=").Append(end).Append("\ntitle=").Append(title).Append('\n');
+            }
+
+            var metaPath = Path.ChangeExtension(videoPath, ".meta.tmp");
+            var tempVideo = Path.ChangeExtension(videoPath, ".chapters.tmp.mp4");
+            await File.WriteAllTextAsync(metaPath, meta.ToString(), new System.Text.UTF8Encoding(false));
+
+            var psi = new ProcessStartInfo(_ffmpegPath)
+            {
+                Arguments = $"-y -i \"{videoPath}\" -i \"{metaPath}\" -map 0 -map_metadata 1 -map_chapters 1 -c copy \"{tempVideo}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+                RedirectStandardOutput = true
+            };
+
+            using var process = Process.Start(psi);
+            if (process is not null)
+            {
+                process.ErrorDataReceived += (_, _) => { };
+                process.OutputDataReceived += (_, _) => { };
+                process.BeginErrorReadLine();
+                process.BeginOutputReadLine();
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                try { await process.WaitForExitAsync(cts.Token); }
+                catch (OperationCanceledException) { try { process.Kill(true); } catch { } }
+
+                if (process.HasExited && process.ExitCode == 0 && File.Exists(tempVideo) && new FileInfo(tempVideo).Length > 0)
+                    File.Move(tempVideo, videoPath, overwrite: true);
+            }
+
+            try { File.Delete(metaPath); } catch { }
+            try { if (File.Exists(tempVideo)) File.Delete(tempVideo); } catch { }
+        }
+        catch { /* ha a beágyazás nem sikerül, marad a szöveges lista */ }
+    }
+
     /// <summary>Leállítja a felvételt (az ffmpeg szabályosan lezárja a fájlt). A kész fájl útját adja vissza, vagy null-t.</summary>
     /// <param name="keep">Hamis esetén a felvétel törlődik (pl. „csak hiba esetén” módban a sikeres futásé).</param>
     public async Task<string?> StopAsync(bool keep = true)
@@ -187,6 +342,8 @@ public sealed class VideoRecorder : IDisposable
         _process = null;
         if (process is null)
             return null;
+
+        _endElapsed = _procWatch.Elapsed;
 
         try
         {
@@ -214,6 +371,9 @@ public sealed class VideoRecorder : IDisposable
             try { File.Delete(FilePath); } catch { /* ha nem törölhető, marad */ }
             return null;
         }
+
+        ComputeChapterTimes();
+        await WriteChaptersAsync(FilePath);
 
         return FilePath;
     }

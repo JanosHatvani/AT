@@ -33,6 +33,7 @@ public partial class App : Application
         services.AddSingleton<IPackRunService, PackRunService>();
         services.AddSingleton<IStepRerunService, StepRerunService>();
         services.AddSingleton<IMacroService, MacroService>();
+        services.AddSingleton<AT.App.Services.IElementCatalogService, AT.App.Services.ElementCatalogService>();
         services.AddSingleton<ITransferService, TransferService>();
         services.AddSingleton<IDependencyService, DependencyService>();
         services.AddSingleton<AT.Infrastructure.ITestRunHistoryService, AT.Infrastructure.TestRunHistoryService>();
@@ -84,6 +85,9 @@ public partial class App : Application
         services.AddSingleton<TestPacksViewModel>();
         services.AddSingleton<MacrosViewModel>();
         services.AddSingleton<SearchViewModel>();
+        services.AddSingleton<ElementCatalogViewModel>();
+        services.AddSingleton<CorrectionViewModel>();
+        services.AddSingleton<ElementGroupsViewModel>();
         services.AddSingleton<HistoryViewModel>();
         services.AddSingleton<ScheduledTasksViewModel>();
         services.AddSingleton<SettingsViewModel>();
@@ -142,6 +146,9 @@ public partial class App : Application
 
         // A makró-szolgáltatás elérése a futtató kódnak (ViewModel-ek, TestExecutionService).
         MacroService.Current = _host.Services.GetRequiredService<IMacroService>();
+
+        // Az Elemtár (elnevezett lokátorok) betöltése — a tesztek "@Név" hivatkozásai futáskor ebből oldódnak fel.
+        await _host.Services.GetRequiredService<AT.App.Services.IElementCatalogService>().LoadAsync();
 
         // Az alapképek a Beállításokban megadott képernyőkép-mappa "Baselines" almappájába kerülnek
         // (üres beállításnál az Asztalra, ugyanúgy, mint a futás közbeni képernyőképek).

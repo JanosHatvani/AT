@@ -158,6 +158,7 @@ public sealed class MacroService : IMacroService
         var (macros, _) = await LoadAllAsync();
         var macro = macros.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.CurrentCultureIgnoreCase) && m.Target == target);
 
+
         if (macro is null)
         {
             var other = macros.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.CurrentCultureIgnoreCase));

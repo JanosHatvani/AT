@@ -9,7 +9,8 @@ public interface ITestSuiteFileService
     /// <param name="categoryId">A teszt-kategória Id-ja (TestCategory.Id) — a fájl gyökér-
     /// elemének attribútumaként mentődik, ugyanúgy mint a name/target.</param>
     /// <param name="description">A teszt leírása (legfeljebb 500 karakter; hosszabb esetén levágja).</param>
-    Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null);
+    /// <param name="recordVersion">Igaz esetén a mentés verzióként is rögzül (lásd TestVersionStore) — a kézi mentések használják, a piszkozat- és makró-mentések nem.</param>
+    Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null, bool recordVersion = false);
 
     /// <summary>Egy már elmentett teszt-fájlban csak a számlálók "következő érték"-ét írja át
     /// (név szerint) — a futás végén hívja a nézet, hogy a következő futás új értéket kapjon,
@@ -42,7 +43,7 @@ public sealed class TestSuiteFileService : ITestSuiteFileService
 {
     private static readonly XmlSerializer Serializer = new(typeof(TestSuiteFile));
 
-    public Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null)
+    public Task SaveAsync(string filePath, AutomationTarget target, IEnumerable<TestStep> steps, string? name = null, string? categoryId = null, string? description = null, IEnumerable<TestVariable>? variables = null, bool recordVersion = false)
     {
         var file = new TestSuiteFile
         {
@@ -52,11 +53,26 @@ public sealed class TestSuiteFileService : ITestSuiteFileService
             Description = TestDescriptionLimits.Normalize(description),
             Variables = (variables ?? Enumerable.Empty<TestVariable>()).Select(TestSuiteMapper.ToDto).ToList(),
             SavedAtUtc = DateTime.UtcNow,
+            SavedBy = Environment.MachineName,
             Steps = steps.Select(TestSuiteMapper.ToDto).ToList()
         };
 
-        using var stream = File.Create(filePath);
-        Serializer.Serialize(stream, file);
+        // Az első verziózott mentés előtt a már meglévő (régi) állapotot is megőrizzük.
+        if (recordVersion && File.Exists(filePath))
+        {
+            try { TestVersionStore.Record(filePath); } catch { /* a verziózás hibája ne akadályozza a mentést */ }
+        }
+
+        using (var stream = File.Create(filePath))
+        {
+            Serializer.Serialize(stream, file);
+        }
+
+        if (recordVersion)
+        {
+            try { TestVersionStore.Record(filePath); } catch { /* a verziózás hibája ne akadályozza a mentést */ }
+        }
+
         return Task.CompletedTask;
     }
 

@@ -47,6 +47,26 @@ public sealed partial class ActiveRun : ObservableObject
     [ObservableProperty]
     private string currentStepName = "";
 
+    /// <summary>A korábbi futásokból becsült teljes futásidő (null, ha nincs becslés).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemainingText))]
+    private TimeSpan? estimatedTotal;
+
+    /// <summary>"kb. 8 mp van hátra" — a becsült időből; üres, ha nincs becslés vagy a futás véget ért.</summary>
+    public string RemainingText
+    {
+        get
+        {
+            if (IsFinished || EstimatedTotal is not { } estimate)
+                return "";
+
+            var remaining = estimate - (DateTime.Now - StartedAt);
+            return remaining > TimeSpan.Zero
+                ? $"kb. {AT.Infrastructure.RunEstimator.Format(remaining)} van hátra"
+                : "a szokásosnál tovább tart";
+        }
+    }
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Percent))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
@@ -122,7 +142,11 @@ public sealed partial class ActiveRun : ObservableObject
         }
     }
 
-    public void RefreshElapsed() => OnPropertyChanged(nameof(ElapsedText));
+    public void RefreshElapsed()
+    {
+        OnPropertyChanged(nameof(ElapsedText));
+        OnPropertyChanged(nameof(RemainingText));
+    }
 
     [RelayCommand(CanExecute = nameof(CanStop))]
     private void Stop()
@@ -174,6 +198,9 @@ public sealed class RunProgressHandle
     });
 
     public void Resume() => _service.Update(() => _run.IsPaused = false);
+
+    /// <summary>A korábbi futásokból becsült teljes futásidő — a kis futásablak ebből számolja a hátralévő időt.</summary>
+    public void SetEstimate(TimeSpan? estimate) => _service.Update(() => _run.EstimatedTotal = estimate);
 
     public void RequestStop() => _service.Update(() =>
     {

@@ -187,6 +187,21 @@
                             Command="{Binding NavigateCommand}"
                             CommandParameter="{x:Type vm:MacrosViewModel}"
                             IsEnabled="{Binding IsMacrosActive, Converter={StaticResource InverseBooleanConverter}}" />
+                    <Button Content="Elemtár" Tag="&#xE8EF;" ToolTip="Elnevezett elemek (lokátorok) egy helyen"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:ElementCatalogViewModel}"
+                            IsEnabled="{Binding IsElementCatalogActive, Converter={StaticResource InverseBooleanConverter}}" />
+                    <Button Content="Elemcsoportok" Tag="&#xE8B7;" ToolTip="Az Elemtár csoportjainak (felületeinek) karbantartása"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:ElementGroupsViewModel}"
+                            IsEnabled="{Binding IsElementGroupsActive, Converter={StaticResource InverseBooleanConverter}}" />
+                    <Button Content="Korrekció" Tag="&#xE70F;" ToolTip="Tömeges korrekció: lokátor, érték, név vagy megjegyzés korrigálása több tesztben"
+                            Style="{StaticResource SideNavButtonStyle}"
+                            Command="{Binding NavigateCommand}"
+                            CommandParameter="{x:Type vm:CorrectionViewModel}"
+                            IsEnabled="{Binding IsCorrectionActive, Converter={StaticResource InverseBooleanConverter}}" />
                     <Button Content="Keresés" Tag="&#xE721;" ToolTip="Keresés tesztekben, makrókban, lokátorokban"
                             Style="{StaticResource SideNavButtonStyle}"
                             Command="{Binding NavigateCommand}"

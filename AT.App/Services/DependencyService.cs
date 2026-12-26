@@ -158,7 +158,7 @@ public sealed class DependencyService : IDependencyService
 
     private static IEnumerable<string> MacroNames(IEnumerable<TestStep> steps)
         => steps
-            .Where(s => s.Action == MacroService.ActionName && !string.IsNullOrWhiteSpace(s.Value) && !s.Value!.Contains("{{"))
+            .Where(s => s.Action == MacroService.ActionName && !string.IsNullOrWhiteSpace(s.Value) && !s.Value!.Trim().Contains("{{"))
             .Select(s => s.Value!.Trim());
 
     private static bool SameFile(string a, string b)

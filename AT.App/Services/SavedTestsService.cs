@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using AT.Core.Models;
 
 namespace AT.Infrastructure;
@@ -12,7 +12,8 @@ public sealed record SavedTestInfo(
     string? CategoryId,
     AutomationTarget Target,
     DateTime SavedAtUtc,
-    IReadOnlyList<TestStep> Steps);
+    IReadOnlyList<TestStep> Steps,
+    string? SavedBy = null);
 
 /// <summary>A mappa beolvasásának eredménye: a sikeresen beolvasott tesztek, a nem olvasható
 /// fájlok (név + hibaüzenet), és hogy hány .xml fájl volt összesen a mappában.</summary>
@@ -99,7 +100,8 @@ public sealed class SavedTestsService : ISavedTestsService
                     file.CategoryId,
                     file.Target,
                     file.SavedAtUtc,
-                    file.Steps.Select(dto => TestSuiteMapper.ToTestStep(dto, file.Target)).ToList()));
+                    file.Steps.Select(dto => TestSuiteMapper.ToTestStep(dto, file.Target)).ToList(),
+                    file.SavedBy));
             }
             catch (Exception ex)
             {

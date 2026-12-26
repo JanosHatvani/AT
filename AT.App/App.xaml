@@ -74,6 +74,15 @@
             <DataTemplate DataType="{x:Type vm:SearchViewModel}">
                 <views:SearchView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ElementGroupsViewModel}">
+                <views:ElementGroupsEditor />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:CorrectionViewModel}">
+                <views:CorrectionView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ElementCatalogViewModel}">
+                <views:ElementCatalogView />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
                 <views:HistoryView />
             </DataTemplate>

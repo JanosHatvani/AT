@@ -1,0 +1,296 @@
+<UserControl x:Class="AT.App.Views.ElementCatalogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:AT.App.Converters">
+
+    <UserControl.Resources>
+        <Style x:Key="TagBadgeStyle" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="Margin" Value="8,0,0,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{StaticResource Brush.Accent}" />
+        </Style>
+
+        <Style x:Key="FieldLabelStyle" TargetType="TextBlock" BasedOn="{StaticResource SubtleTextStyle}">
+            <Setter Property="Margin" Value="0,12,0,4" />
+        </Style>
+
+        <Style x:Key="GroupTreeToggleStyle" TargetType="ToggleButton">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Width="18" Height="18">
+                            <Path x:Name="Arrow" Data="M 0 0 L 4 4 L 0 8 Z" Fill="{StaticResource Brush.TextMuted}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Arrow" Property="Data" Value="M 0 2 L 8 2 L 4 6 Z" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GroupTreeItemStyle" TargetType="TreeViewItem">
+            <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+            <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+            <Setter Property="Foreground" Value="{StaticResource Brush.TextPrimary}" />
+            <Setter Property="Padding" Value="4,5" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TreeViewItem">
+                        <StackPanel>
+                            <Border x:Name="Bd" CornerRadius="6" Padding="{TemplateBinding Padding}" Background="Transparent" SnapsToDevicePixels="True">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ToggleButton x:Name="Expander" Style="{StaticResource GroupTreeToggleStyle}" ClickMode="Press"
+                                                  IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" />
+                                    <ContentPresenter x:Name="PART_Header" Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
+                            <ItemsPresenter x:Name="ItemsHost" Margin="18,0,0,0" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ItemsHost" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+                            </Trigger>
+                            <Trigger SourceName="Bd" Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Border}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Brush.Accent}" />
+                                <Setter Property="Foreground" Value="White" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
+        <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,16" TextWrapping="Wrap" />
+
+        <!-- ===================== ÚJ ELEM / SZERKESZTÉS ===================== -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16">
+            <StackPanel>
+                <TextBlock Text="{Binding FormTitle}" Style="{StaticResource SectionTitleStyle}" />
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="Név (a csoporton belül egyedi, pl. Hozzáadás gomb)" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Modul" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding SelectedTarget}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Csoport (nem kötelező)" Style="{StaticResource FieldLabelStyle}"
+                           ToolTip="A felület helye, pl. Beállítások > Törzsek > Partnerek. A csoportokat a Beállításokban kell létrehozni." />
+                <ComboBox ItemsSource="{Binding GroupChoices}" SelectedValuePath="Path" SelectedValue="{Binding NewGroup}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Label}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Text="A csoportokat az Elemcsoportok oldalon hozhatod létre (szintes fa, legfeljebb 8 szint)."
+                           Style="{StaticResource SubtleTextStyle}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="Lokátor típusa" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox ItemsSource="{Binding AvailableLocatorTypes}" SelectedItem="{Binding NewLocatorType}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={x:Static conv:LocatorTypeToLabelConverter.Instance}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Lokátor" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox Text="{Binding NewLocator, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pl. azonosító, CSS-szelektor, XPath." />
+                    </StackPanel>
+                </Grid>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="220" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                        <TextBlock Text="Tartalék lokátor típusa" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox ItemsSource="{Binding AvailableLocatorTypes}" SelectedItem="{Binding NewFallbackLocatorType}">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Converter={x:Static conv:LocatorTypeToLabelConverter.Instance}}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Tartalék lokátor (nem kötelező)" Style="{StaticResource FieldLabelStyle}"
+                                   ToolTip="Self-healing: ha az elsődleges lokátor nem található, ezt próbálja." />
+                        <TextBox Text="{Binding NewFallbackLocator, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="Megjegyzés (nem kötelező)" Style="{StaticResource FieldLabelStyle}" />
+                <TextBox Text="{Binding NewNote, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" />
+
+                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                    <Button Content="{Binding SaveButtonText}" Style="{StaticResource PrimaryButtonStyle}" Command="{Binding SaveCommand}" Margin="0,0,8,0" />
+                    <Button Content="Mégse" Style="{StaticResource GhostButtonStyle}" Command="{Binding CancelEditCommand}"
+                            Visibility="{Binding IsEditing, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ===================== ELEMEK: CSOPORTFA + LISTA ===================== -->
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding ListTitle}" Style="{StaticResource SectionTitleStyle}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Új elem a kijelölt csoportba" Style="{StaticResource GhostButtonStyle}" Command="{Binding NewInSelectedGroupCommand}" Margin="0,0,8,0" />
+                <Button Content="Frissítés" Style="{StaticResource GhostButtonStyle}" Command="{Binding LoadCommand}" />
+            </StackPanel>
+        </Grid>
+        <TextBlock Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,8">
+            <Run Text="Fájl: " /><Run Text="{Binding FilePath, Mode=OneWay}" />
+        </TextBlock>
+
+        <Border Style="{StaticResource CardStyle}" Margin="0,0,0,12"
+                Visibility="{Binding ProblemsText, Converter={x:Static conv:NullToVisibilityConverter.Instance}}">
+            <TextBlock Text="{Binding ProblemsText}" Foreground="{StaticResource Brush.Warning}" TextWrapping="Wrap" />
+        </Border>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- csoportfa -->
+            <Border Grid.Column="0" Style="{StaticResource CardStyle}" Padding="12" VerticalAlignment="Top">
+                <StackPanel>
+                    <TextBlock Text="Modul" Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,4" />
+                    <ComboBox ItemsSource="{Binding FilterOptions}" SelectedItem="{Binding SelectedFilter}" Margin="0,0,0,10" />
+                    <TextBlock Text="Csoportok" Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,4" />
+                    <TreeView ItemsSource="{Binding GroupTree}" ItemContainerStyle="{StaticResource GroupTreeItemStyle}"
+                              Background="Transparent" BorderThickness="0" MaxHeight="520">
+                        <TreeView.ItemTemplate>
+                            <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                <TextBlock Text="{Binding Header}" />
+                            </HierarchicalDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+                </StackPanel>
+            </Border>
+
+            <!-- elemek -->
+            <StackPanel Grid.Column="2">
+                <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,10"
+                         ToolTip="Szűrés névre, csoportra, lokátorra vagy megjegyzésre." />
+
+                <ItemsControl ItemsSource="{Binding Items}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,8" Padding="16,12">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource Brush.TextPrimary}" />
+                                            <Border Style="{StaticResource TagBadgeStyle}">
+                                                <TextBlock Text="{Binding TargetLabel}" FontSize="11" FontWeight="SemiBold" Foreground="White" />
+                                            </Border>
+                                        </StackPanel>
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="170" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <TextBlock Grid.Row="0" Grid.Column="0" Text="Csoport:" Style="{StaticResource SubtleTextStyle}" />
+                                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding GroupText}" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" />
+                                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Hivatkozás a lépésben:" Style="{StaticResource SubtleTextStyle}" Margin="0,3,0,0" />
+                                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Reference}" TextWrapping="Wrap" Foreground="{StaticResource Brush.Accent}" FontFamily="Consolas" Margin="0,3,0,0" />
+                                            <TextBlock Grid.Row="2" Grid.Column="0" Text="Elsődleges lokátor:" Style="{StaticResource SubtleTextStyle}" Margin="0,3,0,0" />
+                                            <TextBlock Grid.Row="2" Grid.Column="1" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,3,0,0">
+                                                <Run Text="{Binding LocatorType, Mode=OneWay}" FontWeight="SemiBold" />
+                                                <Run Text="  ·  " Foreground="{StaticResource Brush.TextMuted}" />
+                                                <Run Text="{Binding Locator, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Grid.Row="3" Grid.Column="0" Text="Tartalék lokátor:" Style="{StaticResource SubtleTextStyle}" Margin="0,3,0,0"
+                                                       Visibility="{Binding HasFallback, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding FallbackValueText}" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,3,0,0"
+                                                       Visibility="{Binding HasFallback, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                                            <TextBlock Grid.Row="4" Grid.Column="0" Text="Megjegyzés:" Style="{StaticResource SubtleTextStyle}" Margin="0,3,0,0"
+                                                       Visibility="{Binding Note, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+                                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Note}" TextWrapping="Wrap" Foreground="{StaticResource Brush.TextPrimary}" Margin="0,3,0,0"
+                                                       Visibility="{Binding Note, Converter={x:Static conv:NullToVisibilityConverter.Instance}}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding UsageText}" Style="{StaticResource SubtleTextStyle}" FontSize="11" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                                        <Button Content="Szerkesztés" Style="{StaticResource LinkButtonStyle}" Foreground="{StaticResource Brush.Accent}"
+                                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                        <Button Content="Törlés" Style="{StaticResource LinkButtonStyle}" Foreground="{StaticResource Brush.Danger}"
+                                                Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="Még nincs elem az Elemtárban. Vegyél fel egyet fent, majd a tesztlépés Lokátor mezőjében válaszd ki az „Elemtárból…” listából."
+                           Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,20" TextWrapping="Wrap"
+                           Visibility="{Binding HasItems, Converter={x:Static conv:InverseBoolToVisibilityConverter.Instance}}" />
+                <TextBlock Text="Nincs a szűrésnek megfelelő elem."
+                           Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,20"
+                           Visibility="{Binding HasNoMatches, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+            </StackPanel>
+        </Grid>
+    </StackPanel>
+</UserControl>

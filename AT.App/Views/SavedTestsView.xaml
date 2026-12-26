@@ -29,7 +29,7 @@
         </Style>
     </UserControl.Resources>
 
-    <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+    <StackPanel>
         <TextBlock Text="{Binding Title}" Style="{StaticResource PageTitleStyle}" />
         <TextBlock Text="{Binding Description}" Style="{StaticResource SubtleTextStyle}" Margin="0,4,0,16" TextWrapping="Wrap" />
 
@@ -114,6 +114,13 @@
                                             Command="{Binding ToggleExpandedCommand}" Margin="0,0,8,0" />
                                     <Button Content="Átnevezés" Style="{StaticResource GhostButtonStyle}"
                                             Command="{Binding StartRenameCommand}" Margin="0,0,8,0" />
+                                    <Button Content="Tesztterv" Style="{StaticResource GhostButtonStyle}"
+                                            ToolTip="Olvasható tesztterv készítése (Word vagy HTML)"
+                                            Command="{Binding DataContext.ExportTestPlanCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Margin="0,0,8,0" />
+                                    <Button Content="Verziók" Style="{StaticResource GhostButtonStyle}"
+                                            Command="{Binding DataContext.ShowVersionsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" Margin="0,0,8,0" />
                                     <Button Content="Törlés" Style="{StaticResource GhostButtonStyle}"
                                             Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}" />

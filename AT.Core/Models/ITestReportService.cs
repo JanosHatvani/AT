@@ -19,7 +19,11 @@ public enum TestVariableType
     Uuid,
 
     /// <summary>Fix érték — több lépésben is ugyanaz, egy helyen módosítható.</summary>
-    Fixed
+    Fixed,
+
+    /// <summary>Futás közben kiolvasott érték: az „Érték mentése változóba” lépés tölti ki (pl. a rögzítéskor keletkező megrendelés-azonosító).
+    /// Csak a név és a leírás kerül a fájlba; az érték sosem mentődik, csak a teszt megnyitott állapotában él.</summary>
+    Captured
 }
 
 /// <summary>
@@ -30,6 +34,10 @@ public enum TestVariableType
 public sealed class TestVariable
 {
     public string Name { get; set; } = "";
+
+    /// <summary>Szabad szöveges leírás (pl. honnan és mire használjuk) — csak tájékoztató.</summary>
+    public string? Description { get; set; }
+
     public TestVariableType Type { get; set; } = TestVariableType.Counter;
 
     public string? Prefix { get; set; }

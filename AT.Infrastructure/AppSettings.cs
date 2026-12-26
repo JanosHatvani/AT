@@ -47,6 +47,9 @@ public sealed class AppSettings
     public string? AndroidSdkRoot { get; set; }
 
     public string? MacrosFolderPath { get; set; }
+
+    /// <summary>Az Elemtár (elemtar.xml) mappája; üres esetén a mentett tesztek "Elemtár" almappája.</summary>
+    public string? ElementCatalogFolderPath { get; set; }
     public bool ShowRunOverlay { get; set; } = true;
 
     public string? SavedTestsFolderPath { get; set; }

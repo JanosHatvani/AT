@@ -78,6 +78,7 @@ public sealed class TestExecutionService : ITestExecutionService
 
         var results = steps.Select(s => new StepRunState(s)).ToList();
         var progress = RunProgressService.Instance.Begin(testName, target, results.Count, isScheduled);
+        _ = SetRunEstimateAsync(progress, testName, target);
 
         // Ha a futás nem fejeződik be rendesen (driver-indítási hiba, végtelen ciklus), az is
         // hibásnak számít — enélkül egy el sem indult teszt "sikeresként" mehetne ki emailben.
@@ -114,6 +115,7 @@ public sealed class TestExecutionService : ITestExecutionService
             var executionCount = 0;
             var hitExecutionLimit = false;
             var blockState = new BlockFlow.State();
+            var cleanupMode = false;   // hiba után: csak a takarító (AlwaysRun) lépések futnak
             var blockSteps = results.Select(r => r.Step).ToList();
 
             while (currentIndex >= 0 && currentIndex < results.Count)
@@ -152,7 +154,14 @@ public sealed class TestExecutionService : ITestExecutionService
                         var blockFailNext = StepFlowResolver.ResolveNextIndex(
                             blockSteps, currentIndex, false, state.Step.ContinueOnError, out var blockFailStop);
                         if (blockFailStop)
-                            break;
+                        {
+                            var blockCleanup = CleanupFlow.NextCleanupIndex(blockSteps, currentIndex);
+                            if (blockCleanup is null)
+                                break;
+                            cleanupMode = true;
+                            currentIndex = blockCleanup.Value;
+                            continue;
+                        }
                         currentIndex = blockFailNext ?? results.Count;
                         continue;
                     }
@@ -170,6 +179,7 @@ public sealed class TestExecutionService : ITestExecutionService
                 }
 
                 progress.StepStarted(state.Step.Name);
+                videoRecorder.MarkStep(currentIndex, state.Step.Name);
                 var stopwatch = Stopwatch.StartNew();
                 var outcome = await StepRetryExecutor.ExecuteWithRetryAsync(
                     () => MacroRunner.ExecuteAsync(state.Step, target, template, s => ExecuteStepAsync(target, s)),
@@ -213,14 +223,36 @@ public sealed class TestExecutionService : ITestExecutionService
                     await Task.Delay(TimeSpan.FromSeconds(state.Step.DelayAfterSeconds));
 
                 var stepList = results.Select(r => r.Step).ToList();
+
+                // Hiba utáni szakasz: hiba után már csak a "Mindig lefut" lépések futnak, egymás után.
+                if (cleanupMode)
+                {
+                    var nextCleanup = CleanupFlow.NextCleanupIndex(stepList, currentIndex);
+                    if (nextCleanup is null)
+                        break;
+                    currentIndex = nextCleanup.Value;
+                    continue;
+                }
+
                 var nextIndex = StepFlowResolver.ResolveNextIndex(
                     stepList, currentIndex, wasSuccess, state.Step.ContinueOnError, out var shouldStop);
 
                 if (shouldStop)
-                    break;
+                {
+                    // Hibával leállt a teszt: a hátralévő „mindig lefut” lépések még lefutnak.
+                    var cleanupStart = CleanupFlow.NextCleanupIndex(stepList, currentIndex);
+                    if (cleanupStart is null)
+                        break;
+                    cleanupMode = true;
+                    currentIndex = cleanupStart.Value;
+                    continue;
+                }
 
                 currentIndex = nextIndex ?? results.Count;
             }
+
+            if (target == AutomationTarget.Web)
+                await AnnotateSlowPageLoadsAsync(testName, target, results);
 
             if (hitExecutionLimit)
             {
@@ -238,10 +270,11 @@ public sealed class TestExecutionService : ITestExecutionService
 
         var runFailed = abortReason is not null || results.Any(r => r.Status == TestStatus.Failed);
         var keepVideo = _settingsService.Current.VideoMode == VideoRecordMode.Always || runFailed;
+        videoRecorder.MarkFailedSteps(results.Select((s, i) => (s, i)).Where(x => x.s.Status == TestStatus.Failed).Select(x => x.i));
         var videoFile = await videoRecorder.StopAsync(keepVideo);
         videoRecorder.Dispose();
         if (videoFile is not null)
-            _notificationService.Show($"Videófelvétel mentve ({testName}): {videoFile}", NotificationType.Info);
+            _notificationService.Show($"Videófelvétel mentve ({testName}): {videoFile}{videoRecorder.ChapterSummary}", NotificationType.Info);
 
         var finishedAt = DateTime.Now;
         progress.Finish(abortReason is not null || results.Any(r => r.Status == TestStatus.Failed));
@@ -437,6 +470,43 @@ public sealed class TestExecutionService : ITestExecutionService
     }
 
     // Egy lépés futásközbeni állapota — a UI-independens megfelelője a TestStepRow-nak.
+    private async Task SetRunEstimateAsync(RunProgressHandle progress, string testName, AutomationTarget target)
+    {
+        try
+        {
+            progress.SetEstimate(await RunEstimator.EstimateAsync(_historyService, testName, target));
+        }
+        catch
+        {
+            // a becslés nem kritikus
+        }
+    }
+
+    /// <summary>A lefutott Navigate (oldalbetöltés) lépéseknél jelzi, ha a betöltés a korábbiaknál lényegesen lassabb.</summary>
+    private async Task AnnotateSlowPageLoadsAsync(string testName, AutomationTarget target, List<StepRunState> results)
+    {
+        try
+        {
+            var recent = RunEstimator.RecentRuns(await _historyService.GetAllRunsAsync(), testName, target);
+            foreach (var state in results)
+            {
+                if (state.Step.Action != "Navigate" || state.Status != TestStatus.Passed || state.Duration is not { } duration)
+                    continue;
+
+                var warning = SlowdownDetector.Check(recent, state.Step.Name, duration);
+                if (warning is null)
+                    continue;
+
+                state.Message = string.IsNullOrEmpty(state.Message) ? warning : state.Message + " — " + warning;
+                _notificationService.Show($"{testName}: „{state.Step.Name}” — {warning}", NotificationType.Warning);
+            }
+        }
+        catch
+        {
+            // a lassulás-jelzés nem kritikus
+        }
+    }
+
     private sealed class StepRunState
     {
         public StepRunState(TestStep step) => Step = step;

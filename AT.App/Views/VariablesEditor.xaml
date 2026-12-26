@@ -166,6 +166,12 @@
                                                      local:PasswordBoxHelper.BoundPassword="{Binding FixedValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                     </StackPanel>
 
+                                    <StackPanel Style="{StaticResource FieldPanelStyle}" Width="470"
+                                                Visibility="{Binding IsCaptured, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Leírás (pl. a rögzítés után keletkező megrendelés-azonosító)" Style="{StaticResource FieldLabelStyle}" />
+                                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" />
+                                    </StackPanel>
+
                                     <StackPanel Style="{StaticResource FieldPanelStyle}" VerticalAlignment="Bottom"
                                                 Visibility="{Binding IsFixed, Converter={StaticResource BoolToVis}}">
                                         <CheckBox Content="Titkos (jelszó, PIN)" IsChecked="{Binding IsSecret}" Margin="0,0,0,6"
@@ -176,6 +182,9 @@
 
                                 <TextBlock Text="{Binding Preview}" Margin="2,8,0,0" FontSize="12"
                                            Foreground="{DynamicResource Brush.Accent}" />
+                                <TextBlock Text="{Binding CurrentValueText}" Margin="2,8,0,0" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource Brush.Accent}"
+                                           Visibility="{Binding IsCaptured, Converter={StaticResource BoolToVis}}" />
                                 <TextBlock Margin="2,4,0,0" FontSize="12" Foreground="#E5484D" TextWrapping="Wrap"
                                            Visibility="{Binding ShowUnreadable, Converter={StaticResource BoolToVis}}"
                                            Text="A titkos érték ezzel a Windows-felhasználóval / ezen a gépen nem olvasható vissza, add meg újra." />
@@ -185,8 +194,14 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <Button Content="+ Új változó" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left" Margin="0,2,0,0"
-                    Command="{Binding AddCommand}" />
+            <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                <Button Content="+ Új változó" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Left"
+                        Command="{Binding AddCommand}" />
+                <Button Content="Kiolvasott értékek törlése" Style="{StaticResource GhostButtonStyle}" Margin="8,0,0,0"
+                        ToolTip="Törli a teszt megnyitott állapotában eddig kiolvasott értékeket (a teljes futás amúgy is tiszta lappal indul)"
+                        Visibility="{Binding HasSession, Converter={StaticResource BoolToVis}}"
+                        Command="{Binding ClearSessionCommand}" />
+            </StackPanel>
         </StackPanel>
     </Expander>
 </UserControl>

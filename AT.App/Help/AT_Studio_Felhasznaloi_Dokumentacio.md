@@ -40,6 +40,9 @@ Az oldalsáv elemei fentről lefelé:
 | Mentett tesztek | A mentési mappában lévő tesztek böngészése és megnyitása |
 | Tesztcsomagok | Több teszt együtt futtatása |
 | Makrók | Közös lépéssorozatok kezelése |
+| Elemtár | Elnevezett elemek (lokátorok), amelyekre a tesztek név szerint hivatkoznak |
+| Elemcsoportok | Az Elemtár csoportjainak (felületeinek) szintes fája |
+| Korrekció | Tömeges korrekció: egy lokátor, érték, név vagy megjegyzés korrigálása egyszerre több tesztben és makróban |
 | Keresés | Keresés a tesztekben és a makrókban (lépésnevek, lokátorok, értékek, megjegyzések, változónevek) |
 | Előzmények | Lefutott tesztek eredményei, riportok, újrafuttatás |
 | Ütemezett feladatok | Időzített futtatások kezelése |
@@ -110,6 +113,7 @@ Az űrlap tetején mindig látszik a **Böngésző / Eszköz** (modultól függ�
 - **Tartalék lokátor típusa / Tartalék lokátor:** ha az elsődleges lokátor nem található, ezzel próbálkozik (öngyógyító lépés). Ha a tartalék lokátorral sikerült, figyelmeztetés jelenik meg, hogy érdemes frissíteni az elsődlegest. Az Elem-keresőből egy jelölt kiválasztásakor a tartalék lokátor **automatikusan kitöltődik** a következő legjobb, egyedi találatú, eltérő típusú jelölttel (utólag átírható). Ütemezett és parancssori futásnál a lépés üzenetében is szerepel: „Tartalék lokátorral sikerült".
 - **Hiba esetén is folytatódjon a futtatás:** a lépés hibája nem állítja le a tesztet.
 - **Várt hiba:** a lépésnek hibára kell futnia. Ha hibára fut, a lépés **sikeresnek (zöldnek)** számít, a sorában „Várt hiba: …" üzenet látszik, és a futás folytatódik. Ha **váratlanul sikerül**, a lépés **hibás (piros)**, és a szokásos hibakezelés érvényes (leállás, vagy a „folytatódjon" / ugrás beállítás szerint). Ilyen lépésnél nincs újrapróbálkozás. Negatív tesztekhez használd (pl. hibás jelszóval a bejelentkezésnek el kell utasítást adnia). A lépés neve mellett „Várt hiba" jelvény látszik. XML-ben: `expectFailure="true"`.
+- **Mindig lefut (hiba után is):** „mindig lefut” lépés. Ha a teszt egy korábbi lépésen hibával leáll, a hátralévő „Mindig lefut" jelölésű lépések **akkor is lefutnak** (például kijelentkezés, teszt-adat törlése). Sikeres futásnál a lépés a helyén, a többivel együtt fut. A hiba utáni szakaszban csak ezek a lépések futnak, egymás után; az ugrások és a blokk-lépések ilyenkor nem érvényesek. A **Leállítás** gombbal leállított futás után nem futnak. A lépés sorában „Mindig lefut" jelvény látszik. Mintateszt: `mindig_lefut_proba_web.xml`. XML-ben: `alwaysRun="true"`.
 - **Max. időtartam (mp):** teljesítménymérés. Ha a lépés (a várakozásokkal együtt) ennél tovább tart, **hibás** lesz: „Túl lassú lépés: 4,20 mp, a megengedett legfeljebb 3 mp". Üresen nincs korlát. Navigálásnál ez gyakorlatilag az oldalbetöltési idő korlátja. XML-ben: `maxDuration="3"`.
 - **Kihagyás (ne hajtsa végre):** a lépés a listában marad, de futáskor átugorja.
 
@@ -140,6 +144,10 @@ Tudnivalók:
 - A blokk-lépések eredménye a listában is látszik (pl. „Az elem látszik — a blokk lefut", „Ismétlés 2/5").
 - Makrón belül a blokk-lépések nem használhatók, csak a tesztek lépéslistájában.
 
+**Futásidő-becslés:** ha a tesztnek már van korábbi futása az Előzményekben, a „Lépések" cím mellett látszik a **becsült futásidő** (az utolsó 5 futás középső értéke). Futás közben a kis futásablakban a **hátralévő idő** is látszik („kb. 8 mp van hátra"); ha a teszt a becsültnél tovább tart, „a szokásosnál tovább tart" üzenet jelenik meg. Tesztcsomagnál a becslés a benne lévő tesztek becsült idejének összege, és csak akkor jelenik meg, ha minden tesztnek van korábbi futása.
+
+**Oldalbetöltés lassulásának jelzése (Web):** a navigálás lépések idejét a program az Előzményekkel veti össze. Ha egy oldal betöltése legalább 1,5-szer lassabb a korábbi sikeres futások átlagánál (és legalább fél másodperccel), a lépés üzenetében és egy figyelmeztetésben megjelenik: „Lassabb a szokásosnál: 3,2 mp (átlag 1,4 mp)". A jelzéshez legalább 3 korábbi sikeres futás kell. A lépés ettől nem lesz hibás; ha határt szeretnél, használd a **Max. időtartam** mezőt.
+
 ### 5.3. Lépések listája
 
 Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a futási idő, az állapot és a műveletek.
@@ -164,7 +172,17 @@ Minden lépés egy sor: sorszám, a lépés neve (művelet és lokátor), a fut�
 
 **Beszúrás a kijelölt lépés után:** a gombsor **Beszúrás a kijelölt után** jelölőnégyzete mellett az új lépés (kézzel felvett vagy rögzített) a kijelölt lépés mögé kerül, nem a lista végére; az új lépés kijelölődik, így a következő is utána jön. Ha nincs kijelölt lépés, a lista végére kerül. Kikapcsolva mindig a végére kerül.
 
-### 5.4. Alsó gombsor
+### 13.2. Tömeges korrekció
+
+A **Korrekció** oldalon egy lokátort, értéket, nevet vagy megjegyzést korrigálhatsz egyszerre több tesztben és makróban (a Keresés oldal csak keres). Három részből áll:
+
+1. **Korrigálandó érték:** írd be az értéket (pl. a régi lokátort), válaszd ki, mit nézzen át (lokátorok, értékek, lépésnevek/megjegyzések/leírás; tesztek és/vagy makrók), majd kattints a **Listázás** gombra. **Csak teljes egyezés:** csak akkor talál, ha a mező teljes tartalma a megadott érték (hosszú értékeknél, pl. URL, így nem korrigál bele az érték közepébe). **Kis- és nagybetű számít:** opcionális.
+2. **Új érték és korrekció:** add meg az új értéket (üresen hagyva a talált érték törlődik), a **Kijelöltek korrigálása** gombbal pedig hajtsd végre megerősítés után. A találatok listájában a „Lesz” érték azonnal frissül.
+3. **Találatok:** a lista megmutatja, hol szerepel az érték: teszt, lépés, mező, valamint a „Most” és a „Lesz” érték. Minden találat külön kijelölhető; a **Mind** és az **Egyik sem** gomb mindet átkapcsolja. Alapból egyik sincs kijelölve.
+
+A lépések címkéje és a változók neve nem változik. Minden korrigált teszt új verziót kap (lásd 13.1), így a korrekció a **Verziók** ablakból visszavonható.
+
+## 14. Tesztcsomagok
 
 | Gomb | Hatás |
 |---|---|
@@ -391,6 +409,7 @@ A változók a teszt fejlécében, a **Változók** panelen adhatók meg. A lép
 | Véletlen szám | Véletlen számjegyek | hossz |
 | Egyedi azonosító (UUID) | Új GUID minden futásnál | – |
 | Fix érték | Mindig ugyanaz | az érték |
+| Futás közben kiolvasott | Egy „Érték mentése változóba” lépés tölti ki futás közben (pl. a rögzítéskor keletkező megrendelés-azonosító) | leírás; az érték nem mentődik (lásd 11.4) |
 
 A számláló új állása a futás végén visszaíródik a teszt fájljába.
 
@@ -424,23 +443,35 @@ A titkosított érték csak ugyanazzal a Windows-felhasználóval, ugyanazon a g
 
 ### 11.4. Érték mentése változóba futás közben
 
-Az **Érték mentése változóba** (StoreText) lépés kiolvas egy értéket egy elemből, és egy változóba teszi, amit a következő lépések `{{név}}` alakban használhatnak. Hasznos például, ha a rendszer generál azonosítót (dokumentumszámot), és azt később keresni, ellenőrizni kell.
+Ha egy lépés olyan értéket hoz létre, amit előre nem tudsz (például egy megrendelés rögzítése után keletkező azonosító), azt egy későbbi lépésben kiolvashatod egy mezőből, és a teszt további részében `{{név}}` alakban felhasználhatod.
 
-- **Lokátor:** az az elem, amelyből az érték kiolvasódik.
-- **Érték:** a változó neve, kiegészítésekkel:
+**Hogyan állítsd be:**
+1. Vegyél fel egy lépést az **Érték mentése változóba** művelettel, és a **Lokátor** mezőben add meg azt az elemet, amelyben az érték megjelenik (bármely lokátortípus).
+2. **Változó neve:** írd be a nevet, vagy válassz a lista alatti listából a már felvett *Futás közben kiolvasott* típusú változók közül. Ha a név még nincs felvéve, automatikusan felkerül a Változók panelre.
+3. **Mit olvas ki:** az elem megjelenő tartalmát (Label, TextBlock, TextBox, szöveges elem), ezért nem kell attribútumot megadni.
+
+A mező alatti magyarázat élőben mutatja, mi kerül a változóba.
+
+**Használat:** a későbbi lépések Érték és Lokátor mezőibe írd be, pl. `{{megrendelesszam}}`. Ha egy lépés a kiolvasás **előtt** használná a változót, a futás indításakor figyelmeztetést kapsz.
+
+**Mit mentődik a tesztbe és mit nem:**
+- A teszt fájljába a változó **neve és leírása** kerül (Futás közben kiolvasott típus), így betöltés után a változó ott van a listában és a lépések választólistájában.
+- A kiolvasott **érték soha nem kerül fájlba.**
+- Az érték a teszt megnyitott állapotában él: a teljes futás tiszta lappal indul (az előző érték törlődik), a részleges futás (**Innentől**) a már kiolvasott értékekkel dolgozik (az **Eddig** futás az elejéről indul, ezért tiszta lappal), így nem kell mindent elölről futtatni. Új teszt kezdésekor, másik teszt betöltésekor vagy a Változók panel **Kiolvasott értékek törlése** gombjával az értékek törlődnek. A programból kilépve az értékek nem maradnak meg; az ütemezett és a parancssoros futás mindig tiszta lappal indul.
+- A Változók panelen a változó alatt látszik az eddig kiolvasott érték, a töréspontnál pedig a **Változók értékei** lista mutatja.
+
+A lépés a timeouton belül újrapróbálja a kiolvasást, ha az elem még üres vagy nem található. Az eredménynél látszik a mentett érték, például `megrendelesszam = BT-00123`; titkos változó értéke itt is `***`. A kiolvasott érték a futási riportban és a naplóban úgy jelenik meg, ahogy a kiolvasott szöveg.
+
+**Haladó írásmód** (a felületen nem jelenik meg; a makrókban és a régi tesztekben használható, a lépés Érték mezőjében tárolódik):
 
 | Írásmód | Mit ment |
 |---|---|
 | `dokszam` | az elem teljes szövege |
-| `link@href` | az elem `href` attribútuma (Web/Mobil: bármely attribútum; Desktop: pl. `Name`, `AutomationId`, `ClassName`, `Value`) |
-| `ar#3` | az elem szövegének 3. sora vagy cellája (a határ sortörés vagy tabulátor), például egymás alatti `div` / `li` elemekből álló sornál. Web `<tr>` elemnél a cellákat szóköz választja el, ott közvetlenül a cellát add meg lokátorként (pl. `//tr[1]/td[3]`), vagy használj regexet |
-| `dokszam;BT-\d+` | a reguláris kifejezés első találata (ha van csoport, az első csoport) |
+| `link@href` | az elem `href` attribútuma |
+| `ar#3` | az elem szövegének 3. sora vagy cellája (sortörés vagy tabulátor határolja) |
+| `dokszam;BT-\d+` | a reguláris kifejezés első találata |
 
-Az írásmódok kombinálhatók ebben a sorrendben: `valtozo@attributum#2;regex`.
-
-- A változót nem kell előre felvenni a Változók panelen. A lépés a timeouton belül újrapróbálja a kiolvasást, ha az elem még üres vagy nem található.
-- A lépés eredményénél látszik a mentett érték, például `dokszam = BT-00123`, így hibakeresésnél azonnal ellenőrizhető. Titkos változó értéke itt is `***`.
-- Az érték csak az adott futás alatt él, a fájlba nem íródik vissza.
+Kombinálható ebben a sorrendben: `valtozo@attributum#2;regex`. Web `<tr>` elemnél a cellákat szóköz választja el, ott közvetlenül a cellát add meg lokátorként (pl. `//tr[1]/td[3]`), vagy használj mintát.
 
 ## 12. Makrók
 
@@ -468,11 +499,47 @@ A makró használja a hívó teszt változóit. A makrók egymásba ágyazhatók
 
 A lista **Modul** szűrővel szűkíthető. Soronként: **Név másolása**, **Törlés**, **Mappa megnyitása**, **Frissítés**.
 
+### 12.4. Elemtár (elnevezett elemek)
+
+Az **Elemtár** oldalon az elemeket (lokátorokat) névvel veszed fel. A lépésekben a Lokátor mezőbe `@Név` kerül, futáskor ez az Elemtárban megadott lokátorra és típusra cserélődik. Ha az oldal megváltozik, a lokátort egyetlen helyen javítod, és minden hivatkozó teszt követi.
+
+- **Új elem:** név, modul (Web / Windows desktop / Mobil), lokátor típusa és értéke, nem kötelező tartalék lokátor és megjegyzés.
+- **Csoportok:** az elem a felület helye szerint csoportba tehető, szintenként „>” jellel elválasztva, legfeljebb 8 szinten (pl. `Beállítások > Törzsek > Partnerek`). A csoportokat az **Elemcsoportok** oldalon hozod létre (lásd 12.4.1); az elem űrlapján a Csoport mezőben ezek közül választasz. A bal oldali csoportfában a csoportra kattintva csak annak (és az al-csoportjainak) elemei látszanak; az **Új elem a kijelölt csoportba** gomb előtölti a csoportot. Ugyanaz a név több csoportban is szerepelhet (pl. „Hozzáadás gomb”).
+- **Hivatkozás:** a lépésben az elem teljes neve szerepel, pl. `@Beállítások > Törzsek > Partnerek > Hozzáadás gomb`; az „Elemtárból…” lista ezt tölti ki.
+- **Használat a lépésnél:** a Lokátor típusa mező felett lévő **Elemtárból…** gomb felugró ablakot nyit: bal oldalon a csoportfában végigmehetsz a csoportokon, jobb oldalon az adott csoport elemei látszanak, felül kereső van (névre, csoportra, lokátorra, megjegyzésre). Az elemet dupla kattintással vagy a **Kiválasztás** gombbal választod ki; a kiválasztott elem neve a gomb alatt látszik. Alapból az elem lokátora és tartaléka a lépés mezőibe **másolódik** (a lépés önállóan működik). Ha bejelölöd a **Hivatkozásként** jelölőnégyzetet, a lépés az elem nevére mutat (`@Név`), így az Elemtárban végzett javítás minden hivatkozó lépésben érvényesül; ilyenkor a lépésszerkesztőben egy panel mutatja az elem adatait.
+- **Átnevezés, áthelyezés:** az elem nevének vagy csoportjának módosításakor a tesztekben és makrókban lévő `@RégiNév` hivatkozások is átíródnak.
+- **Törlés:** ha az elemet tesztek használják, a program felsorolja őket és megerősítést kér.
+- **Hiányzó elem:** ha egy teszt olyan `@Név`-re hivatkozik, ami nincs az Elemtárban, az oldal tetején figyelmeztetés látszik, a lépés futáskor érthető hibával hibás lesz.
+- Az Elemtár fájlja (`elemtar.xml`) a **Beállítások → Mappák → Elemtár** mappában van; ha üres, a mentési mappa `Elemtár` almappájában. Közös hálózati mappába téve a csapat együtt használhatja.
+- Egy elem csak a saját moduljában használható.
+
+### 12.4.1. Elemcsoportok
+
+Az **Elemcsoportok** oldalon a csoportok szintes fáját építed fel (legfeljebb 8 szint), pl. `Beállítások › Törzsek › Partnerek`.
+
+- **Új főcsoport:** írd be a nevet, majd kattints az **Új főcsoport** gombra.
+- **Új alcsoport a kijelöltben:** jelöld ki a szülő csoportot a fában, írd be a nevet, majd kattints a gombra.
+- **Kijelölt átnevezése:** az elemek csoportja és a tesztekben lévő hivatkozások is követik az új nevet.
+- **Kijelölt törlése:** csak akkor lehetséges, ha a csoporthoz (és az al-csoportjaihoz) nem tartozik elem.
+- A csoport neve nem tartalmazhat „>” jelet.
+
 ## 13. Mentett tesztek
 
 A **Mentett tesztek** oldal a mentési mappában lévő teszteket listázza. A **Keresés** mező a név, kategória és leírás szerint szűr. Soronként látszik a modul, a lépések száma és a leírás, és a tesztet megnyithatod a megfelelő modulban. A **Frissítés** újratölti a listát, a **Mappa megnyitása** az Intézőt nyitja.
 
 A mentési mappa a **Beállítások → Mappák → Mentett tesztek**; ha üres, az Asztalon lévő `Test` mappa.
+
+### 13.0 Tesztterv készítése
+
+A teszt kártyáján a **Tesztterv** gomb olvasható tesztterv-dokumentumot készít a tesztből: cím, modul, leírás, a változók táblája, majd a lépések táblája (sorszám, lépés, művelet, elem, érték, elvárt eredmény, megjegyzés, üres **Megfelelt** oszlop a kézi végrehajtáshoz). A mentési ablakban **Word (.docx)** vagy **HTML** formátumot választhatsz; a HTML a böngészőből PDF-be nyomtatható. A Word dokumentum fekvő A4-es. A titkos változók értéke nem kerül a tervbe, helyette `***` áll. Az elvárt eredmény a lépés típusából adódik (ellenőrző lépésnél az ellenőrzött érték), a lépés megjegyzése és a futási beállításai (várt hiba, újrapróbálás, ugrás stb.) a Megjegyzés oszlopban jelennek meg.
+
+### 13.1 Teszt verziók
+
+A Web, Desktop és Mobil oldalon a **Lépéssor mentése** minden alkalommal új **verziót** is rögzít. A verzió a mentés idejét és a mentő **gép nevét** is tartalmazza; a gép neve a teszt XML-fájljában is megjelenik (`savedBy`), és a Mentett tesztek kártyáján a mentés ideje mellett látszik. Ha a tartalom nem változott az előző verzióhoz képest, nem készül új verzió. Tesztenként legfeljebb 50 verzió marad meg, a legrégebbiek törlődnek.
+
+A verziók listája a Mentett tesztek oldalon, a teszt kártyáján a **Verziók** gombbal nyílik meg: idő, mentő gép és lépésszám szerint, a legújabb elöl. A **Visszaállítás** a teszt-fájlt a kiválasztott verzióra állítja. A jelenlegi állapot előtte verzióként megmarad, a visszaállítás pedig új verzióként kerül a lista tetejére. Ha a tesztet közben megnyitva tartod a szerkesztőben, a visszaállítás után töltsd be újra.
+
+A verziók a tesztek mellett, a mentett tesztek mappájának `versions` almappájában vannak (tesztenként egy almappa, a teszt nevével). A teszt átnevezésekor az előzmény átkerül az új névhez; törléskor a verziók a mappában megmaradnak.
 
 ## 14. Tesztcsomagok
 
@@ -506,6 +573,7 @@ A funkció a **Beállítások** oldalon kikapcsolható („Futás közben kis fu
 - A lépés sorának elején lévő **●** jelre kattintva töréspontot teszel. A futás a lépés végrehajtása **előtt** megáll.
 - Megálláskor a főablak előugrik, és a lista felett sáv jelenik meg: **Folytatás**, **Egy lépés** (végrehajtja a lépést, majd a következő előtt újra megáll), **Leállítás**. A kis ablak „Folytatás" gombja is feloldja.
 - A töréspontok csak futás közben érvényesek, a teszt fájljába nem kerülnek.
+- **Változók értékei:** a megállást jelző sávban a **Változók értékei** lenyitható lista mutatja a futás addig feloldott változóit (név, érték, eredet: teszt-változó / futás közben mentett / beépített). A még nem használt változónál „(még nincs értéke)” áll; a lista nem fogyaszt számlálót és nem állít elő új értéket. A titkos változók és értékek mindig `***`-gal jelennek meg.
 
 ### 15.3. Futtatás részben
 
@@ -624,6 +692,7 @@ A **Beállítások → Mappák** szakaszban adhatod meg, hová kerüljenek az eg
 | Ütemezések | az ütemezett feladatok | `Dokumentumok\AT Studio\schedules` |
 | Mentett tesztek | a mentett tesztek (XML) és a tesztcsomagok | Asztal\Test |
 | Makrók | a közös lépéssorozatok | `<mentett tesztek mappa>\Makrók` |
+| Elemtár | az elnevezett elemek (`elemtar.xml`) | `<mentett tesztek mappa>\Elemtár` |
 
 > **Frissítés a régi beállításról:** a korábbi „Előzmények gyökérmappája” beállítás megszűnt. A program az első indításkor a meglévő adataidat (futások, riportok, kategóriák, ütemezések) a régi helyükön hagyja: a mappák a Beállításokban kitöltve jelennek meg. Ahol még nem volt adat, az új alapértelmezett hely a `Dokumentumok\AT Studio`.
 
@@ -648,6 +717,8 @@ Beállítások:
 - **Videómappa:** a felvételek helye (Tallózás / Megnyitás). Üresen a Dokumentumok\AT Studio\Videók mappa; a „Használt mappa” sor mutatja a tényleges helyet.
 - **Ennyi napnál régebbi videók törlése:** az ennél régebbi videókat a program minden futás elején automatikusan törli (alapérték 30 nap, **0 = soha nem töröl**). A **Régi videók törlése most** gombbal azonnal is lefuttatható. Csak az AT Studio által készített, `…_ÉÉÉÉHHNN_ÓÓPPMM.mp4` nevű fájlokat törli a videómappából, más fájlhoz nem nyúl.
 - **ffmpeg:** a felvételt az ffmpeg készíti. A mód Soha-tól eltérőre állításakor a program ellenőrzi, hogy megvan-e; ha nincs, felajánlja a **letöltést és telepítést** (kb. 200 MB, admin jog nem kell). A telepítés a `%AppData%\AT\tools` mappába történik, és az útvonal automatikusan bekerül az **ffmpeg.exe útvonala** mezőbe. Saját ffmpeg.exe is megadható; üresen a program ezt keresi: telepített példány, az alkalmazás mellett (vagy `tools` mappájában), majd a PATH. Ha futáskor mégsem található, a futás felvétel nélkül, figyelmeztetéssel megy tovább.
+
+**Fejezetjelölők:** a videóhoz a program lépésenként rögzíti, hogy melyik lépés hány perc:másodpercnél kezdődött. A felvétel mellett `….fejezetek.txt` fájl készül (idő, ✔ / ✖ HIBA, lépésnév), és ha az ffmpeg engedi, a jelölők az MP4-be is bekerülnek fejezetként (a fejezetmenüt támogató lejátszókban, pl. VLC, a hibás lépés „✖ HIBA — …” névvel). A futás végi értesítés megadja az első hibás lépés idejét a videóban, így azonnal oda lehet ugrani.
 
 A megmaradt videó elérési útja bekerül az előzményekbe, a HTML riportba (kattintható hivatkozásként) és a riport-e-mailbe (a mappa útvonalaként, a fájl nem csatolódik).
 

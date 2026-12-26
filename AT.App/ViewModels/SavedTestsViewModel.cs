@@ -28,6 +28,7 @@ public sealed partial class SavedTestItem : ObservableObject
     public required string CategoryName { get; init; }
     public required string TargetLabel { get; init; }
     public required string SavedAtText { get; init; }
+    public string? SavedBy { get; init; }
     public required IReadOnlyList<SavedStepItem> Steps { get; init; }
 
     public string StepCountText => $"{Steps.Count} lépés";
@@ -70,6 +71,7 @@ public sealed partial class SavedTestsViewModel : ObservableObject
     private readonly ITestCategoryService _categoryService;
     private readonly INotificationService _notificationService;
     private readonly IDependencyService _dependencyService;
+    private readonly ITestSuiteFileService _fileService;
 
     private List<SavedTestItem> _all = new();
 
@@ -105,8 +107,10 @@ public sealed partial class SavedTestsViewModel : ObservableObject
         ISavedTestsService savedTestsService,
         ITestCategoryService categoryService,
         INotificationService notificationService,
-        IDependencyService dependencyService)
+        IDependencyService dependencyService,
+        ITestSuiteFileService fileService)
     {
+        _fileService = fileService;
         _dependencyService = dependencyService;
         _savedTestsService = savedTestsService;
         _categoryService = categoryService;
@@ -198,6 +202,38 @@ public sealed partial class SavedTestsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task ShowVersionsAsync(SavedTestItem? item)
+    {
+        if (item is null)
+            return;
+
+        var window = new AT.App.Views.TestVersionsWindow(item.FilePath, item.Name)
+        {
+            Owner = System.Windows.Application.Current.MainWindow
+        };
+        window.ShowDialog();
+
+        if (window.Restored)
+        {
+            await LoadItemsAsync();
+            _notificationService.Show($"Visszaállítva: {item.Name}. Ha a tesztet megnyitottad a szerkesztőben, töltsd be újra.", NotificationType.Success);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportTestPlanAsync(SavedTestItem? item)
+    {
+        if (item is null)
+            return;
+
+        var result = await TestPlanExporter.ExportAsync(item.FilePath, item.Name, _fileService);
+        if (result is null)
+            return;
+
+        _notificationService.Show(result.Message, result.Success ? NotificationType.Success : NotificationType.Error);
+    }
+
+    [RelayCommand]
     private async Task ConfirmRenameAsync(SavedTestItem? item)
     {
         if (item is null)
@@ -249,7 +285,10 @@ public sealed partial class SavedTestsViewModel : ObservableObject
             doc.Save(newPath);
 
             if (!string.Equals(newPath, item.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
                 File.Delete(item.FilePath);
+                try { TestVersionStore.MoveHistory(item.FilePath, newPath); } catch { /* a verzió-előzmény átvitele nem kritikus */ }
+            }
 
             var updatedPacks = 0;
             if (!string.Equals(oldFileName, newFileName, StringComparison.OrdinalIgnoreCase))
@@ -347,7 +386,9 @@ public sealed partial class SavedTestsViewModel : ObservableObject
                 AutomationTarget.Ios => "Mobil (iOS)",
                 _ => info.Target.ToString()
             },
-            SavedAtText = info.SavedAtUtc.ToLocalTime().ToString("yyyy.MM.dd HH:mm"),
+            SavedAtText = info.SavedAtUtc.ToLocalTime().ToString("yyyy.MM.dd HH:mm")
+                + (string.IsNullOrWhiteSpace(info.SavedBy) ? "" : $" · {info.SavedBy}"),
+            SavedBy = info.SavedBy,
             Steps = steps,
             IsExpanded = expanded
         };

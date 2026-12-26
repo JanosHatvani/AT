@@ -59,6 +59,9 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsTestPacksActive => CurrentViewModel is TestPacksViewModel;
     public bool IsMacrosActive => CurrentViewModel is MacrosViewModel;
     public bool IsSearchActive => CurrentViewModel is SearchViewModel;
+    public bool IsElementCatalogActive => CurrentViewModel is ElementCatalogViewModel;
+    public bool IsCorrectionActive => CurrentViewModel is CorrectionViewModel;
+    public bool IsElementGroupsActive => CurrentViewModel is ElementGroupsViewModel;
     public bool IsHistoryActive => CurrentViewModel is HistoryViewModel;
     public bool IsScheduledTasksActive => CurrentViewModel is ScheduledTasksViewModel;
     public bool IsSettingsActive => CurrentViewModel is SettingsViewModel;
@@ -121,6 +124,9 @@ public sealed partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTestPacksActive));
         OnPropertyChanged(nameof(IsMacrosActive));
         OnPropertyChanged(nameof(IsSearchActive));
+        OnPropertyChanged(nameof(IsElementCatalogActive));
+        OnPropertyChanged(nameof(IsCorrectionActive));
+        OnPropertyChanged(nameof(IsElementGroupsActive));
         OnPropertyChanged(nameof(IsHistoryActive));
         OnPropertyChanged(nameof(IsScheduledTasksActive));
         OnPropertyChanged(nameof(IsSettingsActive));
@@ -151,6 +157,10 @@ public sealed partial class MainViewModel : ObservableObject
         // A Makrók nézet is minden odalátogatáskor újraolvassa a mappát és a mentett teszteket.
         if (viewModel is MacrosViewModel macrosViewModel)
             macrosViewModel.LoadCommand.Execute(null);
+
+        // Az Elemtár nézet is minden odalátogatáskor újraolvassa a fájlt és a hivatkozásokat.
+        if (viewModel is ElementCatalogViewModel elementCatalogViewModel)
+            elementCatalogViewModel.LoadCommand.Execute(null);
 
         // A Mobil nézetre navigáláskor (akár telepítettük most az SDK-t, akár korábban
         // már megvolt, akár a felhasználó "Nem"-et választott) frissítjük az SDK-állapot
