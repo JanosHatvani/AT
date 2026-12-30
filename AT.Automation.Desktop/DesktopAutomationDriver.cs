@@ -1070,7 +1070,7 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
                 AssertionEngine.Poll(timeout, () =>
                 {
                     var el = TryFindHealing();
-                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementText(el), a => GetPropertyValue(el, a), step.Value, out captured);
+                    return el is null ? $"Az elem nem található: {step.Locator}" : CaptureEngine.TryExtract(ReadElementTextDeep(el), a => GetPropertyValue(el, a), step.Value, out captured);
                 });
                 step.CapturedValue = captured;
                 return null;
@@ -1173,6 +1173,60 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
 
         var text = GetPropertyValue(element, "Text");
         return string.IsNullOrWhiteSpace(text) ? GetPropertyValue(element, "Value") : text;
+    }
+
+    /// <summary>
+    /// Az elemben látható adat kiolvasásához (Érték mentése változóba, Elem-kereső): először az elem saját Text/Value értéke;
+    /// ha üres (pl. összetett vezérlő, amelynek AutomationId-ja a külső burkolón van, a szöveg pedig egy belső szövegmezőben),
+    /// akkor a leszármazottak között keres szövegmezőt; végül az elem Name tulajdonsága (címke, TextBlock), majd a leszármazott
+    /// szövegelemek Name-je. Az ellenőrző lépések (Assert) a változatlan ReadElementText-et használják.
+    /// </summary>
+    private static string? ReadElementTextDeep(AutomationElement? element)
+    {
+        if (element is null)
+            return null;
+
+        var own = ReadElementText(element);
+        if (!string.IsNullOrWhiteSpace(own))
+            return own;
+
+        AutomationElement[] descendants;
+        try
+        {
+            descendants = element.FindAllDescendants().Take(60).ToArray();
+        }
+        catch
+        {
+            descendants = Array.Empty<AutomationElement>();
+        }
+
+        foreach (var child in descendants)
+        {
+            string? childText = null;
+            try { childText = ReadElementText(child); } catch { /* a leszármazott nem olvasható — következő */ }
+            if (!string.IsNullOrWhiteSpace(childText))
+                return childText;
+        }
+
+        string? name = null;
+        try { name = element.Name; } catch { /* nincs Name */ }
+        if (!string.IsNullOrWhiteSpace(name))
+            return name;
+
+        foreach (var child in descendants)
+        {
+            try
+            {
+                if (child.ControlType == FlaUI.Core.Definitions.ControlType.Text && !string.IsNullOrWhiteSpace(child.Name))
+                    return child.Name;
+            }
+            catch
+            {
+                // a leszármazott nem olvasható — következő
+            }
+        }
+
+        return own;
     }
 
     private static void RetryOrThrow(Func<bool> condition, TimeSpan timeout, string errorMessage)
@@ -1898,8 +1952,21 @@ public sealed class DesktopAutomationDriver : IAutomationDriver, IDisposable
 
                 var extraXPaths = BuildExtraXPaths(element, automationId, name, className, controlType);
 
+                var shownText = "";
+                try
+                {
+                    shownText = (ReadElementTextDeep(element) ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+                    if (shownText.Length > 300)
+                        shownText = shownText[..300] + "…";
+                }
+                catch
+                {
+                    // a kiolvasott érték csak kiegészítő információ
+                }
+
                 return new DesktopElementNode
                 {
+                    Text = shownText,
                     Ancestors = ancestors,
                     ExtraXPaths = extraXPaths,
                     AutomationId = automationId,

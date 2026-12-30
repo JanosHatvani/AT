@@ -506,6 +506,28 @@ public sealed partial class DesktopTestViewModel : ObservableObject
     public bool IsStoreTextAction => NewAction == DesktopStepAction.StoreText;
     public bool IsPlainValueField => IsPlainValue && !IsStoreTextAction;
 
+    /// <summary>A „Változó beszúrása” listából választott név — kiválasztáskor {{név}} alakban az Érték mező végére kerül.</summary>
+    private string? _insertVariableName;
+
+    public string? InsertVariableName
+    {
+        get => _insertVariableName;
+        set
+        {
+            if (string.IsNullOrEmpty(value))
+            {
+                SetProperty(ref _insertVariableName, null);
+                return;
+            }
+
+            NewValue = (NewValue ?? string.Empty) + "{{" + value + "}}";
+
+            // A lista a beszúrás után visszaáll üresre, hogy ugyanaz a név újra választható legyen.
+            _insertVariableName = null;
+            OnPropertyChanged(nameof(InsertVariableName));
+        }
+    }
+
     private CaptureSpecEditor? _capture;
     public CaptureSpecEditor Capture => _capture ??= CreateCapture();
 

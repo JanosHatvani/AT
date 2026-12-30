@@ -628,6 +628,12 @@
 <StackPanel Margin="0,0,0,6" IsEnabled="{Binding IsValueNeeded}">
                 <TextBlock Text="Érték" Style="{StaticResource FieldLabelStyle}" />
                 <TextBox Text="{Binding NewValue, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding IsPlainValueField, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}" />
+                <StackPanel Visibility="{Binding IsPlainValueField, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                    <StackPanel Visibility="{Binding Variables.HasItems, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                        <TextBlock Text="Változó beszúrása az értékbe (a lista a Változók között felvett nevekből áll)" Style="{StaticResource FieldLabelStyle}" Margin="0,6,0,2" />
+                        <ComboBox ItemsSource="{Binding Variables.AllNames}" SelectedItem="{Binding InsertVariableName, Mode=TwoWay}" />
+                    </StackPanel>
+                </StackPanel>
                 <StackPanel Visibility="{Binding IsStoreTextAction, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                     <TextBlock Text="Változó neve (ebbe kerül a kiolvasott érték)" Style="{StaticResource FieldLabelStyle}" />
                     <TextBox Text="{Binding Capture.VariableName, UpdateSourceTrigger=PropertyChanged}"

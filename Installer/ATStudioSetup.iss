@@ -51,6 +51,10 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; alapértelmezetten, ez admin-jogot igényel majd a UAC-on keresztül.
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
+; Frissítéskor, ha az AT Studio éppen fut, a telepítő megkéri a felhasználót a bezárására
+; (különben a használatban lévő fájlokat nem tudná lecserélni). Automatikus újraindítás nincs.
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "hungarian"; MessagesFile: "compiler:Languages\Hungarian.isl"

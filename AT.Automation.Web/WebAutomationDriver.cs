@@ -899,8 +899,20 @@ public sealed class WebAutomationDriver : IAutomationDriver, IDisposable
             }
         })();
 
+        // Az elemben látható adat (pl. a mezőben álló megrendelésszám): beviteli mezőnél az érték, egyébként a megjelenő szöveg.
+        var shownText = '';
+        try {
+            var tg = el.tagName.toLowerCase();
+            if (tg === 'input' || tg === 'textarea') shownText = el.value || '';
+            else if (tg === 'select') shownText = (el.selectedOptions && el.selectedOptions.length) ? el.selectedOptions[0].text : '';
+            else shownText = (el.innerText || el.textContent || '');
+            shownText = shownText.replace(/\s+/g, ' ').trim();
+            if (shownText.length > 300) shownText = shownText.substring(0, 300) + '…';
+        } catch (e) { shownText = ''; }
+
         return JSON.stringify({
             tag: el.tagName.toLowerCase(),
+            text: shownText,
             id: idVal,
             name: nameVal,
             className: classVal,

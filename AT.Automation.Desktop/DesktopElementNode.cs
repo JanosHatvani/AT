@@ -7,6 +7,9 @@ public sealed class DesktopElementNode
     public string Name { get; init; } = "";
     public string ClassName { get; init; } = "";
     public string ControlType { get; init; } = "";
+
+    /// <summary>Az elemben látható adat (pl. a szövegmezőben álló érték). Csak az Elem-kereső tölti.</summary>
+    public string Text { get; init; } = "";
     public List<DesktopElementNode> Children { get; init; } = new();
 
     /// <summary>A kijelölt elem szülei (közelebbitől a távolabbi felé), amelyeknek van AutomationId-ja —

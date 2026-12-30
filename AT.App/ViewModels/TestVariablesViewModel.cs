@@ -155,8 +155,25 @@ public sealed partial class TestVariablesViewModel : ObservableObject
     /// <summary>A „Futás közben kiolvasott” típusú változók nevei — az „Érték mentése változóba” lépés választólistája.</summary>
     public ObservableCollection<string> CapturedNames { get; } = new();
 
+    /// <summary>Az összes felvett változó neve típustól függetlenül — az Érték mezőbe való „Változó beszúrása” választólistához.</summary>
+    public ObservableCollection<string> AllNames { get; } = new();
+
     private void RefreshCapturedNames()
     {
+        var all = Items
+            .Where(i => TemplateRun.IsValidName(i.Name))
+            .Select(i => i.Name.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        if (!all.SequenceEqual(AllNames))
+        {
+            AllNames.Clear();
+            foreach (var n in all)
+                AllNames.Add(n);
+        }
+
         var names = Items
             .Where(i => i.Type == TestVariableType.Captured && TemplateRun.IsValidName(i.Name))
             .Select(i => i.Name.Trim())

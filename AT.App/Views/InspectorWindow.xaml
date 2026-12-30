@@ -60,7 +60,11 @@
                 <!-- Állapot: rögzítve -->
                 <StackPanel Visibility="{Binding IsCaptured, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
                     <TextBlock Text="{Binding ControlType, StringFormat='Elem típusa: {0}'}"
-                               Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,12" TextWrapping="Wrap" />
+                               Style="{StaticResource SubtleTextStyle}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBlock Margin="0,0,0,12" TextWrapping="Wrap" Foreground="{StaticResource Brush.Accent}"
+                               Visibility="{Binding HasReadValue, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">
+                        <Run Text="Az elemben lévő érték: " FontWeight="SemiBold" /><Run Text="{Binding ReadValue, Mode=OneWay}" />
+                    </TextBlock>
 
                     <ItemsControl ItemsSource="{Binding Candidates}"
                                   Visibility="{Binding HasCandidates, Converter={x:Static conv:BoolToVisibilityConverter.Instance}}">

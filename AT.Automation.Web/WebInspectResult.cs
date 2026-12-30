@@ -4,6 +4,9 @@ namespace AT.Automation.Web;
 public sealed class WebInspectResult
 {
     public string Tag { get; set; } = "";
+
+    /// <summary>Az elemben látható adat (beviteli mezőnél az érték, egyébként a megjelenő szöveg).</summary>
+    public string Text { get; set; } = "";
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string ClassName { get; set; } = "";

@@ -42,6 +42,14 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
     [ObservableProperty]
     private string controlType = "";
 
+    /// <summary>Az elemben látható adat (pl. a szövegmezőben álló érték) — üres, ha nincs.</summary>
+    [ObservableProperty]
+    private string readValue = "";
+
+    public bool HasReadValue => !string.IsNullOrWhiteSpace(ReadValue);
+
+    partial void OnReadValueChanged(string value) => OnPropertyChanged(nameof(HasReadValue));
+
     public ObservableCollection<LocatorCandidate> Candidates { get; } = new();
 
     /// <summary>Az utoljára választott jelölthöz javasolt tartalék lokátor (self-healing) — az
@@ -127,6 +135,7 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         }
 
         ControlType = string.IsNullOrWhiteSpace(node.ControlType) ? "(ismeretlen típus)" : node.ControlType;
+        ReadValue = node.Text;
         IsCaptured = true;
 
         AddCandidate(LocatorType.Name, "Name", node.Name, node.NameMatchIndex, node.NameMatchCount);
@@ -179,6 +188,7 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
         }
 
         ControlType = string.IsNullOrWhiteSpace(result.Tag) ? "(ismeretlen elem)" : $"<{result.Tag}>";
+        ReadValue = result.Text;
         IsCaptured = true;
 
         AddCandidate(LocatorType.Id, "Id", result.Id, result.IdMatchIndex, result.IdMatchCount);
@@ -285,6 +295,7 @@ public sealed partial class InspectorWindowViewModel : ObservableObject
     {
         IsCaptured = false;
         ControlType = "";
+        ReadValue = "";
         Candidates.Clear();
         OnPropertyChanged(nameof(HasCandidates));
     }

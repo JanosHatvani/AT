@@ -63,8 +63,8 @@
                                 <!-- 1. sor: név, típus, helyőrző + műveletek -->
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="170" />
-                                        <ColumnDefinition Width="220" />
+                                        <ColumnDefinition Width="250" />
+                                        <ColumnDefinition Width="340" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>

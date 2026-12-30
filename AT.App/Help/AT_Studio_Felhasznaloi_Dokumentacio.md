@@ -452,7 +452,7 @@ Ha egy lépés olyan értéket hoz létre, amit előre nem tudsz (például egy 
 
 A mező alatti magyarázat élőben mutatja, mi kerül a változóba.
 
-**Használat:** a későbbi lépések Érték és Lokátor mezőibe írd be, pl. `{{megrendelesszam}}`. Ha egy lépés a kiolvasás **előtt** használná a változót, a futás indításakor figyelmeztetést kapsz.
+**Használat:** a későbbi lépések Érték mezője alatt a **Változó beszúrása** lista a felvett változókat kínálja; a választott név `{{név}}` alakban az érték végére kerül (több változó és szöveg keverhető, pl. `CS-{{megrendelesszam}}`). Kézzel is beírhatod: `{{megrendelesszam}}`, a kapcsos zárójelekkel; zárójel nélkül a név szövegként kerül beírásra. A Lokátor mezőben is használható a `{{név}}`. Ha egy lépés a kiolvasás **előtt** használná a változót, a futás indításakor figyelmeztetést kapsz.
 
 **Mit mentődik a tesztbe és mit nem:**
 - A teszt fájljába a változó **neve és leírása** kerül (Futás közben kiolvasott típus), így betöltés után a változó ott van a listában és a lépések választólistájában.
